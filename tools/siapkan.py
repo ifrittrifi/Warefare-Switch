@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Siapkan main.dol untuk penerjemah: alamat SDK, peta fungsi, setelan, dan daftar alamat runtime.
-  siapkan.py <main.dol> <folder Inazuma-Switch>
+  siapkan.py <main.dol> <folder Inazuma-Switch> [game.rel alamat_muat]
+Kode game MW3 ada di game.rel; alamat_muat = tempat main.dol menaruhnya di memori.
 Acuan: Inazuma-Switch (SDK Wii Agustus 2010, punya ELF bersimbol dan runtime yang sudah jalan).
 Hasil di akar repo: mw3-simbol.txt, mw3-map.txt, mw3.yml, alamat-draf.txt."""
-import glob, os, re, struct, sys
+import glob, os, re, sys, tempfile
 akar = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import buat_peta, cari_simbol
+import buat_peta, cari_simbol, rel as modul
 
 YML = """schema_version: 1
 workspace_root: ../..
@@ -17,14 +18,14 @@ project:
 
 memory:
   base: 0x80000000
-  size: 0x01800000
+  size: 0x%08X
   sda_base: 0x%08X    # r13
   sda2_base: 0x%08X   # r2
 
 inputs:
   dol:
     path: "%%RECOMP_GENERIC_DOL%%"
-
+%s
 translation:
   function_map:
     path: projects/mw3/mw3-map.txt
@@ -44,14 +45,24 @@ output:
 """
 
 
-def main(dol, acuan):
+def main(dol, acuan, rel=None, muat=None):
     out = lambda n: os.path.join(akar, n)
     d = open(dol, "rb").read()
     cari_simbol.main(f"{acuan}/game/sys/main.dol", f"{acuan}/game/files/InazumaWii.elf", dol, out("mw3-simbol.txt"))
-    buat_peta.main(dol, out("mw3-map.txt"), out("mw3-simbol.txt"))
+    blok, ukuran = "", 0x01800000
+    with tempfile.TemporaryDirectory() as t:
+        sumber = dol
+        if rel:
+            r, muat = modul.Rel(open(rel, "rb").read()), int(muat, 16)
+            modul.laporan(d, r)
+            sumber = os.path.join(t, "gabung.dol")
+            open(sumber, "wb").write(modul.gabung(d, r, muat))
+            blok = f"  rel:\n    path: \"%RECOMP_GAME_REL%\"\n    load_address: 0x{muat:08X}\n"
+            if muat + r.total > 0x81800000: sys.exit("modul melewati ujung MEM1: penerjemah dan runtime belum menangani ini")
+        buat_peta.main(sumber, out("mw3-map.txt"), out("mw3-simbol.txt"))
     k = cari_simbol.Kode(d)
     if not k.r13 or not k.r2: sys.exit("r13/r2 tidak ketemu di __init_registers: isi mw3.yml dengan tangan")
-    open(out("mw3.yml"), "w").write(YML % (k.r13, k.r2))
+    open(out("mw3.yml"), "w").write(YML % (ukuran, k.r13, k.r2, blok))
 
     # alamat yang dipakai runtime acuan -> alamat di game ini
     calon = {}
@@ -74,5 +85,5 @@ def main(dol, acuan):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3: sys.exit(__doc__)
+    if len(sys.argv) not in (3, 5): sys.exit(__doc__)
     main(*sys.argv[1:])

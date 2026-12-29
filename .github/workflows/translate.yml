@@ -1,4 +1,4 @@
-# Terjemahkan kode game saja, untuk memeriksa sebelum build. Butuh main.dol, mw3.yml, dan mw3-map.txt di akar repo.
+# Terjemahkan kode game saja, untuk memeriksa sebelum build. Butuh main.dol, game.rel, mw3.yml, dan mw3-map.txt di akar repo.
 name: translate
 on:
   workflow_dispatch:   # hanya manual
@@ -17,7 +17,7 @@ jobs:
 
       - name: Periksa bahan
         run: |
-          for f in main.dol mw3.yml mw3-map.txt; do
+          for f in main.dol game.rel mw3.yml mw3-map.txt; do
             [ -s "mine/$f" ] || { echo "::error::$f belum ada di repo"; exit 1; }
           done
 
@@ -40,6 +40,7 @@ jobs:
         shell: bash
         env:
           RECOMP_GENERIC_DOL: ${{ github.workspace }}/mine/main.dol
+          RECOMP_GAME_REL: ${{ github.workspace }}/mine/game.rel
         run: |
           set -euo pipefail
           mulai=0x$(od -An -v -tx1 -j224 -N4 "$RECOMP_GENERIC_DOL" | tr -d ' \n')
