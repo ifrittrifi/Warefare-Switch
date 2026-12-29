@@ -9,6 +9,7 @@ Status: alat siap, `main.dol` dan `game.rel` belum ada. Belum ada runtime, simul
 | Berkas | Guna |
 |---|---|
 | `tools/ambil_data.sh` | Termux: ekstrak RVZ, kemas kode game dan daftar file (`MW3-kode.zip`) |
+| `tools/kemas_kode.py` | cocokkan hasil ekstrak dengan `fst.bin`, kemas kode saja |
 | `tools/periksa_wii.py` | laporan bahan: ukuran kode, versi SDK, middleware, modul tambahan |
 | `tools/siapkan.py` | dari `main.dol`: alamat SDK, peta fungsi, `mw3.yml`, `alamat-draf.txt` |
 | `tools/rel.py` | baca modul REL dan tautkan dengan `main.dol` |
