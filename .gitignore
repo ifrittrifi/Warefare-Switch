@@ -1,0 +1,6 @@
+game/
+*.rvz
+*.wbfs
+*.iso
+*.zip
+__pycache__/

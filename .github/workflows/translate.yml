@@ -1,0 +1,64 @@
+# Terjemahkan kode game saja, untuk memeriksa sebelum build. Butuh main.dol, mw3.yml, dan mw3-map.txt di akar repo.
+name: translate
+on:
+  workflow_dispatch:   # hanya manual
+permissions:
+  contents: read
+jobs:
+  translate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Ambil repo sendiri
+        uses: actions/checkout@v4
+        with:
+          path: mine
+          persist-credentials: false
+
+      - name: Periksa bahan
+        run: |
+          for f in main.dol mw3.yml mw3-map.txt; do
+            [ -s "mine/$f" ] || { echo "::error::$f belum ada di repo"; exit 1; }
+          done
+
+      - name: Ambil WiiCompiled (dipin)
+        uses: actions/checkout@v4
+        with:
+          repository: patchzyy/Wiicompiled
+          ref: 77b333e271fe48c5ae5d3037e72730fd24bb9250
+          path: wc
+          persist-credentials: false
+
+      - name: Tambal WiiCompiled
+        run: python3 mine/tools/patch_wc.py wc
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Rekompilasi main.dol
+        shell: bash
+        env:
+          RECOMP_GENERIC_DOL: ${{ github.workspace }}/mine/main.dol
+        run: |
+          set -euo pipefail
+          mulai=0x$(od -An -v -tx1 -j224 -N4 "$RECOMP_GENERIC_DOL" | tr -d ' \n')
+          mkdir -p wc/projects/mw3/native/src
+          cp mine/mw3.yml mine/mw3-map.txt wc/projects/mw3/
+          cd wc
+          dotnet build translator/src/Translator.Cli/Translator.Cli.csproj -c Release > "$RUNNER_TEMP/dotnet.log" || { cat "$RUNNER_TEMP/dotnet.log"; exit 1; }
+          dotnet translator/src/Translator.Cli/bin/Release/net8.0/Translator.Cli.dll \
+            translate-recursive "$mulai" --project projects/mw3/mw3.yml > "$GITHUB_WORKSPACE/translate.log" 2>&1 \
+            || { tail -n 80 "$GITHUB_WORKSPACE/translate.log"; exit 1; }
+          tail -n 15 "$GITHUB_WORKSPACE/translate.log"
+          python3 "$GITHUB_WORKSPACE/mine/tools/periksa_terjemahan.py" build/mw3/functions
+          python3 "$GITHUB_WORKSPACE/mine/tools/susun_panggilan.py" build/mw3/functions
+
+      - name: Simpan log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: translate-log
+          path: translate.log
+          if-no-files-found: ignore
+          retention-days: 7
