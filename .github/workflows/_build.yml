@@ -1,0 +1,159 @@
+# Job bersama untuk full-build.yml dan no-cache-build.yml (tidak dijalankan sendiri).
+#  incremental=false: semua dikompilasi dari nol, lalu objeknya disimpan ke cache.
+#  incremental=true : objek dipulihkan dari cache; hanya sumber yang berubah dikompilasi ulang.
+# Hasil: Warefare-Switch.nro libmw3_recomp.a, report.txt
+name: _build
+
+on:
+  workflow_call:
+    inputs:
+      incremental:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  recomp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Ambil repo sendiri
+        uses: actions/checkout@v4
+        with:
+          path: mine
+          persist-credentials: false
+
+      - name: Ambil WiiCompiled (dipin)
+        uses: actions/checkout@v4
+        with:
+          repository: patchzyy/Wiicompiled
+          ref: 77b333e271fe48c5ae5d3037e72730fd24bb9250
+          path: wc
+          persist-credentials: false
+
+      - name: Tambal akses memori WiiCompiled
+        run: python3 mine/tools/patch_wc.py wc
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Rekompilasi main.dol
+        shell: bash
+        env:
+          RECOMP_GENERIC_DOL: ${{ github.workspace }}/mine/main.dol
+          RECOMP_GAME_REL: ${{ github.workspace }}/mine/game.rel
+        run: |
+          set -euo pipefail
+          mulai=0x$(od -An -v -tx1 -j224 -N4 "$RECOMP_GENERIC_DOL" | tr -d ' \n')
+          mkdir -p wc/projects/mw3/native/src "$RUNNER_TEMP/out/romfs"
+          cp mine/main.dol "$RUNNER_TEMP/out/romfs/"
+          cp mine/mw3.yml mine/mw3-map.txt wc/projects/mw3/
+          cd wc
+          dotnet build translator/src/Translator.Cli/Translator.Cli.csproj -c Release > "$RUNNER_TEMP/dotnet.log" || { cat "$RUNNER_TEMP/dotnet.log"; exit 1; }
+          bash ../mine/tools/terjemahkan.sh "$mulai" "$GITHUB_WORKSPACE/translate.log" "$GITHUB_WORKSPACE/mine/mw3-tanpa-statefree.txt"
+          tail -n 15 "$GITHUB_WORKSPACE/translate.log"
+          python3 "$GITHUB_WORKSPACE/mine/tools/periksa_terjemahan.py" build/mw3/functions
+          python3 "$GITHUB_WORKSPACE/mine/tools/susun_panggilan.py" build/mw3/functions
+
+      - name: Versi image devkitA64
+        id: image
+        run: |
+          docker pull devkitpro/devkita64:latest
+          echo "id=$(docker image inspect --format '{{.Id}}' devkitpro/devkita64:latest)" >> "$GITHUB_OUTPUT"
+
+      - name: Pulihkan cache objek
+        if: ${{ inputs.incremental }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/objcache
+          key: mw3-obj-${{ steps.image.outputs.id }}-${{ github.run_id }}
+          restore-keys: |
+            mw3-obj-${{ steps.image.outputs.id }}-
+
+      - name: Ambil MesaBO2-Switch (dipin)
+        uses: actions/checkout@v4
+        with:
+          repository: ifrittrifi/MesaBO2-Switch
+          ref: ec3db004e54066cacac044e3f051ec8e1e208472
+          path: mb
+          persist-credentials: false
+
+      - name: SDK Mesa Horizon (dicek SHA-256)
+        run: |
+          set -euo pipefail
+          out="$(sh mb/tools/fetch-sdk.sh "$RUNNER_TEMP/sdk")"
+          echo "$out" | tail -n1 >> "$GITHUB_ENV"
+
+      - name: Kompilasi runtime dan MesaBO2 (cepat, lebih dulu)
+        run: |
+          mkdir -p "$RUNNER_TEMP/objcache" "$RUNNER_TEMP/out"
+          docker run --rm -e MINE=/src/mine -e WC=/src/wc -e MB=/src/mb -e MESA_SDK=/mesa-sdk -e OUT=/out -e GITHUB_SHA \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$MESA_SDK:/mesa-sdk:ro" -v "$RUNNER_TEMP/out:/out" \
+            devkitpro/devkita64:latest bash /src/mine/tools/switch_build.sh runtime
+
+      - name: Kompilasi (devkitA64)
+        id: compile
+        env:
+          INCREMENTAL: ${{ inputs.incremental && '1' || '0' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/objcache" "$RUNNER_TEMP/out"
+          docker run --rm -e INCREMENTAL -e BUDGET=19200 \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP/objcache:/objcache" -v "$RUNNER_TEMP/out:/out" \
+            devkitpro/devkita64:latest bash /src/mine/tools/compile_recomp.sh \
+            /src/wc/build/mw3/functions /src/wc/runtime/include /out /objcache
+
+      - name: Simpan cache objek
+        if: always() && steps.compile.outcome != 'skipped'   # jangan simpan cache kosong
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/objcache
+          key: mw3-obj-${{ steps.image.outputs.id }}-${{ github.run_id }}
+
+      - name: Link Warefare-Switch.nro
+        shell: bash
+        run: |
+          docker run --rm -e MINE=/src/mine -e WC=/src/wc -e MB=/src/mb -e MESA_SDK=/mesa-sdk -e OUT=/out \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$MESA_SDK:/mesa-sdk:ro" -v "$RUNNER_TEMP/out:/out" \
+            devkitpro/devkita64:latest bash -c 'dkp-pacman -S --needed --noconfirm switch-zlib switch-libexpat >/dev/null && bash /src/mine/tools/switch_build.sh link' \
+            2>&1 | tee link.log
+
+      - name: Daftar simbol (untuk membaca profil di log)
+        shell: bash
+        run: |
+          zcat "$RUNNER_TEMP/out/Warefare-Switch.map.gz" | awk '$2 ~ /^[tTwW]$/'
+
+      - name: Ringkasan
+        if: always()
+        run: cat "$RUNNER_TEMP/out/report.txt" >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Unggah laporan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laporan
+          path: |
+            translate.log
+            link.log
+            ${{ runner.temp }}/out/report.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Unggah NRO
+        uses: actions/upload-artifact@v4
+        with:
+          name: Warefare-Switch
+          path: |
+            ${{ runner.temp }}/out/Warefare-Switch.nro
+            ${{ runner.temp }}/out/Warefare-Switch.map.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Unggah library
+        uses: actions/upload-artifact@v4
+        with:
+          name: recomp-lib
+          path: ${{ runner.temp }}/out/libmw3_recomp.a
+          retention-days: 3

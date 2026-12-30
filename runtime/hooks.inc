@@ -16,6 +16,16 @@ ASLI(800B78B0)
 extern "C" void __wrap_func_800B78B0(CpuContext *c) { sela(c); __real_func_800B78B0(c); }   // OSGetTime: putaran tunggu berbatas waktu
 ASLI(800B78D0)
 extern "C" void __wrap_func_800B78D0(CpuContext *c) { sela(c); __real_func_800B78D0(c); }   // OSGetTick
+// Kode campaign yang berputar menunggu thread atau callback lain tanpa memanggil apa pun yang bisa menyela. Ditunggu di sini
+// sebelum fungsinya jalan: hanya satu thread game yang jalan pada satu saat, jadi nilainya tidak berubah lagi sesudahnya.
+ASLI(8060CC5C)
+extern "C" void __wrap_func_8060CC5C(CpuContext *c) { sela(c); __real_func_8060CC5C(c); }   // tulisan NAND sedang jalan? (0x8056B63C)
+static void tunggu_nilai(CpuContext *c, uint32_t a, uint32_t v) { while (MemoryInline::Read32Slow(a) == v) sela(c); }
+ASLI(806370E4)
+extern "C" void __wrap_func_806370E4(CpuContext *c) { if (c->gpr[7]) tunggu_nilai(c, c->gpr[3] + 40, 3); __real_func_806370E4(c); }
+ASLI(8064FC68)
+extern "C" void __wrap_func_8064FC68(CpuContext *c) { if (c->gpr[6]) tunggu_nilai(c, c->gpr[3] + 40, 1); __real_func_8064FC68(c); }
+SKIP(8060FCA8, "tutup_hid", (void)0)   // HIDClose: perangkat USB tidak pernah ada, callback-nya tidak akan datang
 // pemuat modul: kode campaign diterjemahkan untuk satu alamat tetap, jadi alamat lain harus dihentikan di sini
 ASLI(800B2DB0)
 SKIP(800B2DB0, "OSLinkFixed", ([](CpuContext *x) {
