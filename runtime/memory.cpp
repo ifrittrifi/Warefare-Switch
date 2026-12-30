@@ -68,6 +68,10 @@ template <class T> T swap(T v) {
 // karena game membandingkan penunjuk tulis dan baca untuk tahu apakah GPU sudah selesai.
 uint32_t fifo_awal, fifo_akhir, fifo_titik;    // PI: awal, ujung (inklusif 32 byte), posisi tulis terakhir yang dipasang game
 uint64_t fifo_sejak;                           // jumlah byte saat posisi itu dipasang
+// Titik henti GPU (GXEnableBreakPt, CP_CR bit 1). Pemuat memasangnya sesudah menggambar, lalu menunggu CP_SR bit 4 tanda gambarnya
+// selesai; tanpa itu ia mengira GPU macet, mereset grafis dan mengosongkan layar terus-menerus (layar berkedip).
+uint32_t cp_cr;
+uint64_t henti_byte;                           // posisi tulis saat titik henti dinyalakan
 uint32_t fifo_pos(uint64_t byte) {
     const uint32_t besar = fifo_akhir >= fifo_awal && fifo_akhir ? fifo_akhir - fifo_awal + 32 : 0;
     if (!besar) return 0;
@@ -82,7 +86,8 @@ bool fifo_baca(uint32_t a, uint32_t &v) {
     gx_flush();
     const uint64_t tulis = gx_byte_tulis(), urai = gx_byte_urai();
     switch (a & 0xFF) {
-        case 0x00: v = tulis == urai ? 0x0C : 0; return true;                      // CP_SR: baca dan perintah menganggur
+        case 0x00: v = (tulis == urai ? 0x0C : 0) | (cp_cr & 2 && urai >= henti_byte ? 0x10 : 0); return true;   // CP_SR: menganggur, titik henti
+        case 0x02: v = cp_cr; return true;
         case 0x30: v = uint32_t(tulis - urai) & 0xFFE0; return true;               // jarak tulis-baca
         case 0x32: v = uint32_t(tulis - urai) >> 16; return true;
         case 0x34: v = fifo_pos(tulis) & 0xFFFF; return true;
@@ -122,6 +127,11 @@ template <class T> void wr(uint32_t a, T v) {
         if (a == 0xCC00300Cu) { fifo_awal = uint32_t(v) & 0x3FFFFFE0u; return; }
         if (a == 0xCC003010u) { fifo_akhir = uint32_t(v) & 0x3FFFFFE0u; return; }
         if (a == 0xCC003014u) { fifo_titik = uint32_t(v) & 0x3FFFFFE0u; fifo_sejak = gx_byte_tulis(); return; }
+        if (a == 0xCC000002u) {
+            if (uint32_t(v) & 2 && !(cp_cr & 2)) henti_byte = gx_byte_tulis();
+            cp_cr = uint32_t(v) & 0xFFFF;
+            return;
+        }
         last_mmio = a;
         if (mmio_writes++ < 200) host_log("[mmio] tulis 0x%08X = 0x%llX", a, (unsigned long long)v);
         return;

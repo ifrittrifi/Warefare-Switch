@@ -244,6 +244,21 @@ int main(int argc, char **argv) {
         frame++;
         if (gambar) { gpu_catat_shader(fr); if (frame % 300 == 0) gpu_simpan_shader(); }
         pthread_mutex_lock(&g_potretLock); const std::string nama = g_potret; pthread_mutex_unlock(&g_potretLock);
+        // SIM_RINGKAS=1: satu baris tiap frame, untuk mencari kedip (frame kosong atau berselang-seling)
+        static const bool ringkas = getenv("SIM_RINGKAS");
+        if (ringkas) {
+            unsigned n[4]{}; const GxPerintah *t = nullptr;
+            for (const GxPerintah &p : fr.perintah) { n[p.jenis == GX_GAMBAR ? 0 : p.jenis == GX_SALIN ? 1 : p.jenis == GX_HAPUS ? 2 : 3]++; if (p.jenis == GX_TAMPIL) t = &p; }
+            printf("F %u %.3f gambar=%u salin=%u hapus=%u tampil=%u %d,%d,%d,%d\n", frame, (host_us() - mulai) / 1e6, n[0], n[1], n[2], n[3], t ? t->asal[0] : -1, t ? t->asal[1] : -1, t ? t->asal[2] : -1, t ? t->asal[3] : -1);
+        }
+        // SIM_DERET=n: sesudah tiap potret, n frame berikutnya juga dipotret (d00.ppm dst.)
+        static const int deret = getenv("SIM_DERET") ? atoi(getenv("SIM_DERET")) : 0;
+        static int ke = 1 << 30;
+        if (nama.empty() && ke < deret) {
+            char d[32]; snprintf(d, sizeof d, "d%02d.ppm", ke++);
+            layar_gambar(&fr, mw3_path(d).c_str());
+            continue;
+        }
         // hanya melukis menjelang potret: 12 frame dulu agar salinan EFB terisi
         if (nama.empty()) { sisa = 0; if (!getenv("SIM_LUKIS")) continue; }
         else if (!sisa) sisa = 13;
@@ -285,6 +300,7 @@ int main(int argc, char **argv) {
             size_t n = 0;
             for (const GxPerintah &p : fr.perintah) n += p.jenis == GX_GAMBAR;
             host_log("[potret] %s %s: %zu gambar, %zu vertex byte, %zu register byte, %zu pipeline", nama.c_str(), ok ? "ok" : "GAGAL", n, fr.vertex.size(), fr.reg.size(), fr.pipa.size());
+            ke = 0;
             pthread_mutex_lock(&g_potretLock); g_potret.clear(); pthread_mutex_unlock(&g_potretLock);
         }
     }
