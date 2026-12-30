@@ -30,7 +30,8 @@ ASLI(800CA4F0)
 SKIP(800CA4F0, "DVDOpen", ([](CpuContext *x) { const std::string n = guest_str(x->gpr[3]); __real_func_800CA4F0(x); host_log("[dvd] buka \"%s\"%s", n.c_str(), x->gpr[3] ? "" : " (tidak ada)"); }(c)))
 SKIP(800CA760, "DVDReadAsyncPrio", dvd_read_async(c))
 SKIP(800CA850, "DVDReadPrio", c->gpr[3] = dvd_read(c->gpr[3], c->gpr[4], c->gpr[5], c->gpr[6]))
-SKIP(800CEE40, "DVDGetDriveStatus", c->gpr[3] = 0)
+// sibuk selama ada bacaan yang callback-nya belum diantar: Bink memakai ini supaya tidak meminta bagian yang sama dua kali
+SKIP(800CEE40, "DVDGetDriveStatus", (sela(c), c->gpr[3] = g_dvdDone.empty() ? 0 : 1))
 SKIP(800CF2B0, "DVDCancel", ([](CpuContext *x) { while (dvd_deliver(x)) {} x->gpr[3] = 0; }(c)))
 SKIP(800CEF40, "DVDCancelAsync", ([](CpuContext *x) { while (dvd_deliver(x)) {} ios_reply(x, x->gpr[4], 0, x->gpr[3]); x->gpr[3] = 1; }(c)))
 // grafis. Token (GXSetDrawSync) ditulis kode game langsung ke FIFO, jadi ditangani pengurai (gxsync.inc).
