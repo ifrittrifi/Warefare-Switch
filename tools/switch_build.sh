@@ -69,7 +69,7 @@ link)
   CHAIN="$MESA_SDK/lib/libvulkan.a $DEVKITPRO/portlibs/switch/lib/libexpat.a $MESA_SDK/lib/libzstd.a $DEVKITPRO/portlibs/switch/lib/libz.a $DEVKITPRO/libnx/lib/libnx.a"
   $GXX -specs=$DEVKITPRO/libnx/switch.specs $ARCH -pthread -Wl,-z,notext -Wl,-u,vkGetInstanceProcAddr $WRAP \
     "$O"/*.o "$LIB" $CHAIN $CHAIN -lstdc++ -lm -o "$OUT/Warefare-Switch.elf"
-  "$DEVKITPRO/tools/bin/nacptool" --create "Modern Warfare 3 (Wii)" ifrittrifi 0.0.1 "$OUT/Warefare-Switch.nacp"
+  "$DEVKITPRO/tools/bin/nacptool" --create "Call of Duty: Modern Warfare 3" ifrittrifi 0.0.1 "$OUT/Warefare-Switch.nacp"
   if [ -f "$MINE/runtime/shader_awal.bin" ]; then cp "$MINE/runtime/shader_awal.bin" "$OUT/romfs/"; fi   # shader yang sudah dikenal
   ICON="$MINE/icon.jpg"; [ -f "$ICON" ] || ICON="$DEVKITPRO/libnx/default_icon.jpg"   # JPEG 256x256
   "$DEVKITPRO/tools/bin/elf2nro" "$OUT/Warefare-Switch.elf" "$OUT/Warefare-Switch.nro" --nacp="$OUT/Warefare-Switch.nacp" --icon="$ICON" --romfsdir="$OUT/romfs"
