@@ -1,0 +1,36 @@
+schema_version: 1
+workspace_root: ../..
+
+project:
+  id: mw3
+  display_name: Call of Duty Modern Warfare 3 (Wii, USA)
+
+memory:
+  base: 0x80000000
+  size: 0x01800000
+  sda_base: 0x802409C0    # r13
+  sda2_base: 0x80241D00   # r2
+
+inputs:
+  dol:
+    path: "%RECOMP_GENERIC_DOL%"
+  rel:
+    path: "%RECOMP_GAME_REL%"
+    load_address: 0x8038B000
+
+translation:
+  function_map:
+    path: projects/mw3/mw3-map.txt
+  allow_unsupported_instructions: false
+
+runtime:
+  native_abi_directories: []
+  # Folder kosong. Bawaannya daftar fungsi pengganti Mario Kart Wii, yang alamatnya di game ini milik fungsi lain.
+  native_registration_root: projects/mw3/native/src
+
+output:
+  root: build/mw3
+  functions: functions
+  runtime_config: RuntimeConfig.h
+  data_initializer: data_sections_init.cpp
+  base_manifest: base/base_manifest.json

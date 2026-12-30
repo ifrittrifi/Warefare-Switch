@@ -348,4 +348,14 @@ for nama, tipe, bit in (("8", "uint8_t value", "value"), ("16", "uint16_t value"
             sys.exit(f"patch_wc: FlatWrite{nama}{akhir} tidak ditemukan")
         t = t.replace(kepala, kepala + f"    if (__builtin_constant_p({alamat}) && {alamat} == MW3_FIFO) {{ const auto be = MaybeByteSwap({bit}); mw3_fifo(&be, sizeof be); return; }}\n")
 mem.write_text(t)
+
+# ---------------- modul REL ----------------
+# Bawaannya BSS modul ditaruh sesudah berkas (cara Mario Kart Wii). Pemuat MW3 memakai OSLinkFixed: BSS mulai di fixSize,
+# menimpa tabel relokasi. Tanpa ini semua alamat variabel game salah.
+relcs = Path(sys.argv[1]) / "translator/src/Translator.Core/Parsing/Rel/RelFile.cs"
+sub(relcs, r"var bssOffset = AlignUp\(CalculateBssOffset\(raw\.Length\), bssAlign\);\n(\s*)var totalSize = checked\(bssOffset \+ bssSize\);",
+    lambda m: "var fixSize = ReadUInt32(raw, 0x48);\n" + m.group(1) + "var bssOffset = AlignUp(fixSize, bssAlign);\n" + m.group(1)
+    + "var totalSize = Math.Max((uint)raw.Length, checked(bssOffset + bssSize));")
+sub(relcs, r"(            ApplyRelocations\(buffer, baseAddress, dolBaseAddress\);\n        \}\n)",
+    lambda m: m.group(1) + "        Array.Clear(buffer, (int)ReadUInt32(_raw, 0x48), buffer.Length - (int)ReadUInt32(_raw, 0x48));\n")
 print("patch_wc: ok")

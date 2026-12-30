@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: alat siap, `main.dol` dan `game.rel` belum ada. Belum ada runtime, simulasi, atau NRO.
+Status: kode campaign terpetakan, terjemahan sedang diuji. Belum ada runtime, simulasi, atau NRO.
 
 | Berkas | Guna |
 |---|---|
@@ -28,10 +28,28 @@ Status: alat siap, `main.dol` dan `game.rel` belum ada. Belum ada runtime, simul
 
 Satu build hanya memuat satu modul. Video memakai Bink (`.bik`), bukan THP.
 
+### Alamat muat modul campaign: `0x8038B000`, BSS `0x80719600`-`0x8096AB34`
+
+Dihitung dari pemuat di `main.dol` (0x80010EE4), bukan diukur di konsol:
+
+| Langkah | MEM1 arena lo |
+|---|---|
+| OSInit (0x800AB0F0), dengan 0x80000030 dan 0x8000310C nol dan flag debug 0 | 0x8024A880 |
+| `iw5launcher_revf.str`, 121 byte | 0x8024A900 |
+| tekstur logo 1024x256 CMPR (0x8000F390) | 0x8026A900 |
+| FIFO GX campaign 0x120000 (0x8000EF04, tabel 0x80144180) | 0x8038A900 |
+| dibulatkan ke 0x1000 (0x800118B0) | **0x8038B000** |
+
+Runtime harus memeriksa alamat ini saat OSLinkFixed (0x800B2DB0) dan berhenti dengan pesan jelas bila berbeda.
+MP dan SO memakai FIFO 0x89800, jadi alamatnya 0x802F5000.
+
+Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game.rel 0x8038B000`
+
 ## Tahap
 
 - [x] 1. Alat ekstrak dan pemeriksa
-- [ ] 2. `main.dol` dan `game.rel` masuk, alamat muat modul dipastikan, `siapkan.py`, workflow `translate` lulus
+- [x] 2a. `main.dol` dan `game.rel` masuk, alamat muat modul dihitung, `siapkan.py`
+- [ ] 2b. workflow `translate` lulus
 - [ ] 3. Runtime dan alamat MW3, simulasi sampai menu
 - [ ] 4. Kontrol, suara, video
 - [ ] 5. Satu misi campaign di simulasi
