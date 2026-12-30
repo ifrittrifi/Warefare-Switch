@@ -3,10 +3,25 @@
 // KPADStatus 240 byte; yang dipakai: tombol Wii Remote 0..8, akselerometer 12, pointer 32, jenis perangkat 92, data Classic 96.
 static uint32_t float_bits(float f) { uint32_t u; __builtin_memcpy(&u, &f, 4); return u; }
 
+static bool g_modulSiap;   // modul campaign sudah tertaut (hooks.inc)
 static void wpad_probe(CpuContext *c) {
     const bool first = c->gpr[3] == 0;
     if (c->gpr[4]) MemoryInline::Write32Slow(c->gpr[4], first ? 2 : 253);   // 2 = Classic, 253 = tidak ada
     c->gpr[3] = first ? 0 : (uint32_t)-1;                                   // -1 = WPAD_ERR_NO_CONTROLLER
+}
+
+// Tombol + melewati video layar penuh: pembuka, layar muat misi, dan video di tengah misi. Tanda "video selesai" dinyalakan persis seperti
+// saat video habis sendiri, jadi game melanjutkan lewat jalur biasanya (layar muat tetap menunggu misinya selesai dimuat).
+static bool lewati_video() {
+    auto b = [](uint32_t a) { return MemoryInline::Read8Slow(a); };
+    auto w = [](uint32_t a) { return MemoryInline::Read32Slow(a); };
+    const uint32_t v = 0x8091C7D4, status = w(0x8074E3BC), layar = w(0x80732938);   // pemutar video; 1 = video pembuka, 4 = layar muat, 6 = di misi
+    if (!b(v + 804) || (b(v + 1328) && w(v + 1336) != w(v + 1340))) return false;   // tidak ada video, atau sudah selesai
+    if (status != 1 && status != 4 && !(status == 6 && layar && b(layar + 8))) return false;   // di misi: hanya bila cg_cinematicFullscreen
+    MemoryInline::Write32Slow(v + 1336, w(v + 1332));
+    MemoryInline::Write8Slow(v + 1328, 1);
+    host_log("[video] dilewati (status %u)", status);
+    return true;
 }
 
 static void kpad_read(CpuContext *c) {
@@ -16,6 +31,9 @@ static void kpad_read(CpuContext *c) {
     host_pad_get(&p);
     static uint32_t prev;
     static int calls, logged;
+    static bool telan;                                   // + yang sudah dipakai melewati video tidak ikut membuka menu jeda
+    if (!(p.buttons & 0x0400)) telan = false;
+    else if (telan || (!(prev & 0x0400) && g_modulSiap && lewati_video())) { telan = true; p.buttons &= ~0x0400u; }
     const uint32_t trig = p.buttons & ~prev, release = prev & ~p.buttons;
     prev = p.buttons;
     if (!calls++) host_log("[pad] game membaca kontroler (Classic Controller)");

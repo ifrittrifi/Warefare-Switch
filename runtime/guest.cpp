@@ -5,6 +5,8 @@
 #include "guest_abi/dispatch.h"
 #include "host.h"
 #include "fiber.h"
+#include <setjmp.h>
+#include <unordered_map>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>

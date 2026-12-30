@@ -26,6 +26,22 @@ extern "C" void __wrap_func_806370E4(CpuContext *c) { if (c->gpr[7]) tunggu_nila
 ASLI(8064FC68)
 extern "C" void __wrap_func_8064FC68(CpuContext *c) { if (c->gpr[6]) tunggu_nilai(c, c->gpr[3] + 40, 1); __real_func_8064FC68(c); }
 SKIP(8060FCA8, "tutup_hid", (void)0)   // HIDClose: perangkat USB tidak pernah ada, callback-nya tidak akan datang
+// setjmp/longjmp: mesin skrip dan Com_Error memakainya untuk keluar dari banyak fungsi sekaligus (galat skrip kecil itu biasa, game
+// melanjutkan sesudahnya). Tumpukan host harus ikut mundur; titiknya disimpan pemanggil setjmp (tools/susun_panggilan.py).
+static std::unordered_map<uint32_t, jmp_buf *> g_titik;
+extern "C" jmp_buf *mw3_titik(uint32_t a) { jmp_buf *&t = g_titik[a]; if (!t) t = static_cast<jmp_buf *>(calloc(1, sizeof(jmp_buf))); return t; }
+ASLI(8005F5B0)
+extern "C" void __wrap_func_8005F5B0(CpuContext *c) { __real_func_8005F5B0(c); }   // hanya agar tidak disalin ke pemanggilnya
+ASLI(8005F6B4)
+SKIP(8005F6B4, "longjmp", ([](CpuContext *x) {
+    const uint32_t a = x->gpr[3];
+    const auto t = g_titik.find(a);
+    static int n;
+    if (n++ < 4) { host_log("[lompat] longjmp ke 0x%08X", a); thread_chain("dari", x->lr, x->gpr[1]); }
+    if (t == g_titik.end()) { host_log("[fatal] longjmp ke 0x%08X tanpa setjmp", a); host_guest_halt(); }
+    __real_func_8005F6B4(x);
+    longjmp(*t->second, 1);
+}(c)))
 // pemuat modul: kode campaign diterjemahkan untuk satu alamat tetap, jadi alamat lain harus dihentikan di sini
 ASLI(800B2DB0)
 SKIP(800B2DB0, "OSLinkFixed", ([](CpuContext *x) {
@@ -34,6 +50,7 @@ SKIP(800B2DB0, "OSLinkFixed", ([](CpuContext *x) {
     if (modul != kModul || id != 1) { host_log("[fatal] modul harus id 1 di 0x%08X", uint32_t(kModul)); host_guest_halt(); }
     __real_func_800B2DB0(x);
     host_log("[modul] tertaut, hasil=%u", x->gpr[3]);
+    g_modulSiap = x->gpr[3] != 0;
 }(c)))
 // disc
 ASLI(800CA4F0)

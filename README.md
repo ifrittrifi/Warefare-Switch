@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: di simulasi PC, kode hasil WiiCompiled (jenis yang sama dengan isi NRO) berjalan sampai misi pertama ("Black Tuesday"). Di Switch: NRO 75eeeeb hidup tetapi layar berkedip dan berhenti sesudah layar pembuka; keduanya sudah diperbaiki, menunggu diuji di Switch.
+Status: di simulasi PC, kode hasil WiiCompiled (jenis yang sama dengan isi NRO) berjalan dari New Game sampai bermain di misi pertama ("Black Tuesday"), dengan dan tanpa save. Di Switch: NRO f61ac5e menampilkan pembuka 60 fps, menu dan video 30 fps, lalu berhenti saat misi mulai; penyebabnya (`longjmp` mesin skrip) sudah diperbaiki, menunggu diuji di Switch.
 
 | Berkas | Guna |
 |---|---|
@@ -47,6 +47,11 @@ MP dan SO memakai FIFO 0x89800, jadi alamatnya 0x802D5000 (belum dicoba).
 
 Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game.rel 0x8036C000`
 
+## Lewati video
+
+Tombol **+** melewati video pembuka, prolog, dan video muat misi. Saat bermain, + tetap membuka menu jeda. Kode: `lewati_video` di `runtime/pad.inc`;
+video ditandai selesai seperti habis sendiri, jadi game memakai jalurnya sendiri.
+
 ## Cheat
 
 `config.ini` bagian `[cheat]`: `unlimited_ammo = true` menjaga cadangan peluru dan granat tetap penuh; magasin tetap habis dan harus reload.
@@ -60,7 +65,7 @@ Bawaannya `false`. Aturan: setiap cheat, termasuk yang ditambahkan nanti, bawaan
 - [x] 3a. Runtime dan simulasi: boot, pemuat, modul campaign berjalan
 - [x] 3b. Simulasi sampai menu dan masuk misi
 - [ ] 4. Kontrol, suara, video: tekstur misi pertama lengkap; suara ada tanpa celah, kualitasnya menunggu didengar
-- [ ] NRO: skrip build siap (`full-build`, manual), tertahan penagihan GitHub Actions; sumber runtime lolos pemeriksaan sintaks
+- [x] NRO: `full-build` (manual) lulus
 - [ ] 5. Satu misi campaign di simulasi
 - [ ] 6. Boot dan ukur di Switch
 

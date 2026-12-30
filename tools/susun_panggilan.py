@@ -42,6 +42,29 @@ def konteks(s):
     return "\n".join(hasil)
 
 
+# setjmp game. longjmp-nya (runtime/hooks.inc) memulihkan register game lalu melompat ke titik host yang disimpan di sini, jadi semua
+# register yang disimpan fungsi ini di variabel lokal harus dibaca ulang dari ctx.
+SETJMP = "8005F5B0"
+LOKAL = re.compile(r"^\s+(?:uint32_t|PPC_FPR) (r\d+|f\d+|cr|ctr|xer) = ")
+
+
+def lompat(s):
+    if f"func_{SETJMP}(ctx);" not in s: return s
+    hasil, lokal = [], []
+    for b in s.split("\n"):
+        if b.startswith('extern "C"') and not b.endswith(";"): lokal = []
+        m = LOKAL.match(b)
+        if m and m[1] not in lokal: lokal.append(m[1])
+        if b.strip() == f"func_{SETJMP}(ctx);":
+            sumber = {r: f"ctx->gpr[{r[1:]}]" if r[0] == "r" else f"ctx->fpr[{r[1:]}]" if r[0] == "f" else f"ctx->{r}" for r in lokal}
+            hasil += ["    if (setjmp(*mw3_titik(ctx->gpr[3])) == 0) " + b.strip(), '    __asm__ volatile("" : : "r"(ctx) : "memory");',
+                      "    " + " ".join(f"{r} = {v};" for r, v in sumber.items())]
+        else: hasil.append(b)
+    s = "\n".join(hasil)
+    if "mw3_titik" not in s: sys.exit("panggilan setjmp tidak dikenali")
+    return s.replace('#include "guest_abi/guest_abi.h"\n', '#include "guest_abi/guest_abi.h"\n#include <setjmp.h>\nextern "C" jmp_buf *mw3_titik(uint32_t);\n', 1)
+
+
 panggil, tetap = re.compile(r"InvokeDirectCpu<0x([0-9A-F]{8})u>\(ctx\);"), 0
 for n, s in isi.items():
     if "// susun_panggilan" in s: continue
@@ -51,7 +74,7 @@ for n, s in isi.items():
         if a not in mask: return m[0]
         pakai.add(a)
         return f"func_{a}(ctx);" if not mask[a] else f"{{ PpcFixedNonvolatileFprGuard<0x{mask[a]:08X}u> jaga(ctx); func_{a}(ctx); }}"
-    s = panggil.sub(ganti, s)
+    s = lompat(panggil.sub(ganti, s))
     sifat = {a for a in re.findall(r"KnownTranslatedCpuCall<0x([0-9A-F]{8})u>", s) if a in mask}
     s = re.sub(r"IsBaseTranslatedCpuTargetActive<0x[0-9A-F]{8}u>\(\)", "true", s)
     tetap += len(panggil.findall(s))
