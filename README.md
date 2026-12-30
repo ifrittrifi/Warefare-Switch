@@ -28,22 +28,22 @@ Status: kode campaign terpetakan, dan diterjemahkan ke C++; belum dikompilasi. B
 
 Satu build hanya memuat satu modul. Video memakai Bink (`.bik`), bukan THP.
 
-### Alamat muat modul campaign: `0x8038B000`, BSS `0x80719600`-`0x8096AB34`
+### Alamat muat modul campaign: `0x8036C000`, BSS `0x806FA600`-`0x8094BB34`
 
-Dihitung dari pemuat di `main.dol` (0x80010EE4), bukan diukur di konsol:
+Dihitung dari pemuat di `main.dol` (0x80010EE4) dan sama dengan yang terjadi di simulasi; belum diukur di konsol:
 
 | Langkah | MEM1 arena lo |
 |---|---|
 | OSInit (0x800AB0F0), dengan 0x80000030 dan 0x8000310C nol dan flag debug 0 | 0x8024A880 |
 | `iw5launcher_revf.str`, 121 byte | 0x8024A900 |
-| tekstur logo 1024x256 CMPR (0x8000F390) | 0x8026A900 |
-| FIFO GX campaign 0x120000 (0x8000EF04, tabel 0x80144180) | 0x8038A900 |
-| dibulatkan ke 0x1000 (0x800118B0) | **0x8038B000** |
+| tekstur kursor 64x64 CMPR (0x8000F390) | 0x8024B100 |
+| FIFO GX campaign 0x120000 (0x8000EF04, tabel 0x80144180) | 0x8036B100 |
+| dibulatkan ke 0x1000 (0x800118B0) | **0x8036C000** |
 
-Runtime harus memeriksa alamat ini saat OSLinkFixed (0x800B2DB0) dan berhenti dengan pesan jelas bila berbeda.
-MP dan SO memakai FIFO 0x89800, jadi alamatnya 0x802F5000.
+Runtime memeriksa alamat ini saat OSLinkFixed (0x800B2DB0) dan berhenti dengan pesan jelas bila berbeda.
+MP dan SO memakai FIFO 0x89800, jadi alamatnya 0x802D5000 (belum dicoba).
 
-Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game.rel 0x8038B000`
+Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game.rel 0x8036C000`
 
 ## Tahap
 

@@ -16,7 +16,7 @@ inputs:
     path: "%RECOMP_GENERIC_DOL%"
   rel:
     path: "%RECOMP_GAME_REL%"
-    load_address: 0x8038B000
+    load_address: 0x8036C000
 
 translation:
   function_map:
