@@ -369,3 +369,22 @@ sub(cli, r"(            var eligibleComponents = components\n)", lambda m: '''  
 ''' + m.group(1))
 sub(cli, r"(eligible = component\.All\(address =>\n)", lambda m: m.group(1) + "                        !tanpaStateFree.Contains(address) &&\n")
 print("patch_wc: ok")
+
+# Fungsi terjemahan menerima ctx sebagai __restrict: kompiler boleh menganggap tidak ada yang mengubahnya lewat jalan lain. Beberapa
+# pembantu justru membaca dan menulis konteks lewat g_currentCpuContext, jadi hasilnya (misalnya CR0 dari stwcx.) terbuang dan
+# penguncian game dikira gagal selamanya. susun_panggilan.py mengalihkan panggilannya ke sini.
+abi = inc / "guest_abi.h"
+abi.write_text(abi.read_text() + """
+template <class F, class... A>
+__attribute__((always_inline)) inline auto mw3_konteks(CpuContext *ctx, F f, A... a) {
+    __asm__ volatile("" : : "r"(ctx) : "memory");
+    if constexpr (std::is_void_v<decltype(f(a...))>) {
+        f(a...);
+        __asm__ volatile("" : : "r"(ctx) : "memory");
+    } else {
+        auto r = f(a...);
+        __asm__ volatile("" : : "r"(ctx) : "memory");
+        return r;
+    }
+}
+""")

@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: di simulasi PC, misi pertama ("Black Tuesday") bisa dimainkan: gerak, bidik, tembak, isi ulang, simpan, dan Resume Game. Skrip build NRO sudah ada; belum diuji di Switch.
+Status: di simulasi PC, kode hasil WiiCompiled (jenis yang sama dengan isi NRO) berjalan sampai misi pertama ("Black Tuesday"). Di Switch: NRO 75eeeeb hidup tetapi layar berkedip dan berhenti sesudah layar pembuka; keduanya sudah diperbaiki, menunggu diuji di Switch.
 
 | Berkas | Guna |
 |---|---|

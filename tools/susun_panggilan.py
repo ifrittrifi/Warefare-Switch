@@ -29,10 +29,23 @@ def alamat(s):
     return re.sub(r"ResolveStackRangeHost\((\((?!r1 |r11 )[^()]*\)), (\w+)\)", r"ResolveRangeHost(\1, 0, \2, true, true)", s)
 
 
+# pembantu yang menyentuh CpuContext lewat g_currentCpuContext, bukan lewat ctx (lihat mw3_konteks di tools/patch_wc.py)
+KONTEKS = re.compile(r"\b(PPC_(?:Stwcx|ReadSpr|WriteSpr|Mcrxr|Mcrfs|Mcrf|CrLogical|CrSetBit|Lswi|Lswx|Stswi|Stswx|Mffs|Mtfsb0|Mtfsb1"
+                     r"|Mtfsf|Mtfsfi|Fctiw|Fcmp|PsCmpo0|PsCmpo1|PsqL|PsqSt|GetCarry|UpdateCarryAdd|UpdateCarrySub|UpdateCarryShiftRight|Divwuo))\((\s*\))?")
+
+
+def konteks(s):
+    hasil, ada = [], False
+    for b in s.split("\n"):
+        if b.startswith('extern "C"') and not b.endswith(";"): ada = "MKW_RESTRICT ctx)" in b   # versi state-free tidak punya ctx
+        hasil.append(KONTEKS.sub(lambda m: f"mw3_konteks(ctx, {m[1]}" + (")" if m[2] else ", "), b) if ada else b)
+    return "\n".join(hasil)
+
+
 panggil, tetap = re.compile(r"InvokeDirectCpu<0x([0-9A-F]{8})u>\(ctx\);"), 0
 for n, s in isi.items():
     if "// susun_panggilan" in s: continue
-    pakai, s = set(), alamat(s)
+    pakai, s = set(), konteks(alamat(s))
     def ganti(m):
         a = m[1]
         if a not in mask: return m[0]
