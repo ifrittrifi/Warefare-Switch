@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: kode campaign terpetakan, terjemahan sedang diuji. Belum ada runtime, simulasi, atau NRO.
+Status: kode campaign terpetakan, dan diterjemahkan ke C++; belum dikompilasi. Belum ada runtime, simulasi, atau NRO.
 
 | Berkas | Guna |
 |---|---|
@@ -49,7 +49,7 @@ Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game
 
 - [x] 1. Alat ekstrak dan pemeriksa
 - [x] 2a. `main.dol` dan `game.rel` masuk, alamat muat modul dihitung, `siapkan.py`
-- [ ] 2b. workflow `translate` lulus
+- [x] 2b. workflow `translate` lulus: 18.865 fungsi, 1 dikeluarkan dari optimasi state-free (`mw3-tanpa-statefree.txt`)
 - [ ] 3. Runtime dan alamat MW3, simulasi sampai menu
 - [ ] 4. Kontrol, suara, video
 - [ ] 5. Satu misi campaign di simulasi
