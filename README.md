@@ -4,12 +4,14 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: kode campaign terpetakan, dan diterjemahkan ke C++; belum dikompilasi. Belum ada runtime, simulasi, atau NRO.
+Status: di simulasi PC, pemuat selesai, modul campaign tertaut, dan kode game berjalan sampai membaca `code_post_gfx.ff`. Belum ada NRO.
 
 | Berkas | Guna |
 |---|---|
 | `tools/ambil_data.sh` | Termux: ekstrak RVZ, kemas kode game dan daftar file (`MW3-kode.zip`) |
 | `tools/kemas_kode.py` | cocokkan hasil ekstrak dengan `fst.bin`, kemas kode saja |
+| `runtime/`, `sim/` | pengganti perangkat Wii dan simulasi PC (`tools/sim_lokal.sh <WiiCompiled> <Vulkan-Headers/include> <folder kerja>`) |
+| `tools/kemas_data.py`, `susun_data.py` | kemas potongan data game di Termux, susun untuk simulasi |
 | `tools/periksa_wii.py` | laporan bahan: ukuran kode, versi SDK, middleware, modul tambahan |
 | `tools/siapkan.py` | dari `main.dol`: alamat SDK, peta fungsi, `mw3.yml`, `alamat-draf.txt` |
 | `tools/rel.py` | baca modul REL dan tautkan dengan `main.dol` |
@@ -50,7 +52,8 @@ Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game
 - [x] 1. Alat ekstrak dan pemeriksa
 - [x] 2a. `main.dol` dan `game.rel` masuk, alamat muat modul dihitung, `siapkan.py`
 - [x] 2b. workflow `translate` lulus: 18.865 fungsi, 1 dikeluarkan dari optimasi state-free (`mw3-tanpa-statefree.txt`)
-- [ ] 3. Runtime dan alamat MW3, simulasi sampai menu
+- [x] 3a. Runtime dan simulasi: boot, pemuat, modul campaign berjalan
+- [ ] 3b. Simulasi sampai menu (menunggu data uji)
 - [ ] 4. Kontrol, suara, video
 - [ ] 5. Satu misi campaign di simulasi
 - [ ] 6. Boot dan ukur di Switch
