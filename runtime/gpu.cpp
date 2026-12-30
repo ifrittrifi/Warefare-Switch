@@ -53,6 +53,7 @@ VkPipeline pipa_salin, pipa_layar;
 VkPipelineCache cache;
 VkDescriptorPool pool[GPU_SLOTS];
 std::map<uint32_t, VkSampler> samplers;
+float aniso_maks = 1;
 std::map<GxPipe, VkPipeline, UrutPipa> pipelines;
 std::vector<GxPipe> daftar;                 // susunan yang pernah dipakai, disimpan agar disiapkan di awal sesi berikutnya
 std::mutex kunci_pipa;                      // pipelines dan daftar: dipakai thread tampilan dan thread penyiap shader
@@ -310,7 +311,9 @@ VkSampler sampler(uint32_t key) {
     if (mip) {
         ci.minLod = float(key >> 8 & 255) / 16.0f;
         ci.maxLod = std::max(ci.minLod, float(key >> 16 & 255) / 16.0f);
-        ci.mipLodBias = float(int8_t(key >> 24)) / 32.0f;
+        ci.mipLodBias = float(int32_t(key << 2) >> 26) / 8.0f;
+        // permukaan yang dilihat miring (jalan, dinding panjang) tetap tajam; tingkatnya sesuai permintaan game per tekstur
+        if (const uint32_t a = std::min(key >> 30, 2u); a && aniso_maks > 1) { ci.anisotropyEnable = VK_TRUE; ci.maxAnisotropy = std::min(float(1u << a), aniso_maks); }
     } else ci.maxLod = 0.0f;
     if (vkCreateSampler_(gd.device, &ci, nullptr, &s) != VK_SUCCESS) s = VK_NULL_HANDLE;
     return s;
@@ -729,6 +732,7 @@ bool gpu_init(const GpuDevice &d, int n, const char *folder_shader, bool rincian
     for (VkDescriptorPool &p : pool) if (!(p = buat_kolam(1024, 1024, 4))) return false;   // salinan EFB dan blok register
     VkPhysicalDeviceProperties sifat;
     reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(d.gipa(d.instance, "vkGetPhysicalDeviceProperties"))(d.physical, &sifat);
+    aniso_maks = sifat.limits.maxSamplerAnisotropy;
     ns_per_tik = sifat.limits.timestampComputeAndGraphics ? sifat.limits.timestampPeriod : 0;
 #ifdef __SWITCH__
     // Penghitung waktu GPU Tegra X1 berdetak 614,4 MHz (625/384 ns per tik), tetapi NVK melaporkan 1 ns per tik

@@ -38,7 +38,7 @@ struct GxPipe {
 struct GxBind {
     const GxTexture *tex = nullptr;  // dimiliki GxFrame::tekstur
     uint32_t salinan = 0;           // != 0: hasil salinan EFB dengan kunci ini
-    uint32_t sampler = 0;           // bit 0-1 ulang s, 2-3 ulang t, 4 mag, 5 min, 6-7 mip, 8-15 lod min, 16-23 lod maks, 24-31 bias
+    uint32_t sampler = 0;           // bit 0-1 ulang s, 2-3 ulang t, 4 mag, 5 min, 6-7 mip, 8-15 lod min, 16-23 lod maks, 24-29 bias (1/8), 30-31 anisotropi (0, 2x, 4x)
 };
 enum GxJenis : uint8_t { GX_GAMBAR, GX_SALIN, GX_HAPUS, GX_TAMPIL };
 struct GxPerintah {

@@ -355,9 +355,29 @@ void susun_pipa(GxPipe &p, uint32_t vfmt, uint32_t stride) {
     const uint32_t zm = bpreg[0x40];
     if (zm & 1) p.dalam = zm & 31;
 }
+// Fitur GX yang belum ditiru: dicatat sekali di log, supaya misi yang belum pernah dicoba ketahuan bila memakainya.
+void lapor_fitur(const GxPipe &p) {
+    static uint32_t sudah;
+    auto lapor = [](int n, bool ada, const char *nama) { if (ada && !(sudah >> n & 1)) { sudah |= 1u << n; host_log("[gx] efek belum ditiru: %s (frame %u)", nama, frame_no); } };
+    const uint32_t cm = bpreg[0x41], logika = cm >> 12 & 15;
+    for (uint32_t i = 0; i < p.spek[5]; i++) {
+        const uint32_t jenis = p.spek[6 + i] >> 4 & 7, baris = p.spek[6 + i] >> 7 & 31;
+        lapor(0, jenis == 1, "emboss");
+        lapor(1, !jenis && baris >= 2 && baris <= 4, "koordinat dari warna/binormal");
+    }
+    for (uint32_t s = 0; s < p.spek[GX_SPEK_VERT]; s++) {
+        const uint32_t ras = p.spek[GX_SPEK_VERT + 65 - 32 + s] >> 7 & 7;
+        lapor(2, ras == 5 || ras == 6, "alfa indirect");
+    }
+    lapor(3, (cm & 2) && !(cm & 1) && logika != 3 && logika != 5, "operasi logika");
+    lapor(4, p.spek[GX_SPEK_VERT + 118 - 32] && (bpreg[0xE8] >> 10 & 1), "kabut menurut lebar layar");
+    lapor(5, (p.bentuk & 3) == 1 && (bpreg[0x22] & 255) > 8, "garis tebal");
+    lapor(6, (p.bentuk & 3) == 2 && (bpreg[0x22] >> 8 & 255) > 8, "titik besar");
+}
 uint32_t nomor_pipa(const GxPipe &p) {
     for (size_t i = g_build.pipa.size(); i-- > 0;)
         if (g_build.pipa[i] == p) return uint32_t(i);
+    lapor_fitur(p);
     g_build.pipa.push_back(p);
     return uint32_t(g_build.pipa.size() - 1);
 }

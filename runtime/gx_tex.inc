@@ -259,6 +259,6 @@ void tex_rapikan() {   // buang tekstur yang 300 frame tidak dipakai
 uint32_t sampler_bits(uint32_t map) {
     const uint32_t m0 = tex_reg(0x80, map), m1 = tex_reg(0x84, map);
     const uint32_t min = (m0 >> 5) & 7, mip = min & 3;
-    const uint32_t bias = mip ? ((m0 >> 9) & 255) : 0;
-    return (m0 & 15) | ((m0 >> 4) & 1) << 4 | ((min >> 2) & 1) << 5 | mip << 6 | (mip ? (m1 & 255) << 8 | ((m1 >> 8) & 255) << 16 : 0) | bias << 24;
+    const uint32_t bias = mip ? m0 >> 11 & 63 : 0, aniso = mip ? m0 >> 19 & 3 : 0;
+    return (m0 & 15) | ((m0 >> 4) & 1) << 4 | ((min >> 2) & 1) << 5 | mip << 6 | (mip ? (m1 & 255) << 8 | ((m1 >> 8) & 255) << 16 : 0) | bias << 24 | aniso << 30;
 }

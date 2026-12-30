@@ -168,7 +168,7 @@ int main(int, char **) {
     const int skala = setelan.resolusi ? setelan.resolusi : dock ? 3 : 2;
     cfg.app_name = "Warefare-Switch";
     cfg.width = dock ? 1920 : 1280; cfg.height = dock ? 1080 : 720;
-    static const VkPhysicalDeviceFeatures fitur = [] { VkPhysicalDeviceFeatures f{}; f.textureCompressionBC = f.dualSrcBlend = VK_TRUE; return f; }();
+    static const VkPhysicalDeviceFeatures fitur = [] { VkPhysicalDeviceFeatures f{}; f.textureCompressionBC = f.dualSrcBlend = f.samplerAnisotropy = VK_TRUE; return f; }();
     cfg.features = &fitur;
     cfg.fps_counter = 1;
     // folder versi lama, isinya tidak dipakai lagi

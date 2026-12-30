@@ -41,7 +41,7 @@ bool layar_init(int skala) {
     float pr = 1; VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}; qi.queueCount = 1; qi.pQueuePriorities = &pr;
     I(vkGetPhysicalDeviceFeatures)
     VkPhysicalDeviceFeatures fitur{}, punya{}; vkGetPhysicalDeviceFeatures(pd, &punya);
-    fitur.textureCompressionBC = VK_TRUE; fitur.dualSrcBlend = punya.dualSrcBlend; g_simTanpaDual = !punya.dualSrcBlend;
+    fitur.textureCompressionBC = VK_TRUE; fitur.dualSrcBlend = punya.dualSrcBlend; fitur.samplerAnisotropy = VK_TRUE; g_simTanpaDual = !punya.dualSrcBlend;
     VkDeviceCreateInfo dc{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; dc.queueCreateInfoCount = 1; dc.pQueueCreateInfos = &qi; dc.pEnabledFeatures = &fitur;
     CHECK(vkCreateDevice(pd, &dc, nullptr, &dev));
 #define L(n) n##_ = (PFN_##n)vkGetDeviceProcAddr(dev, #n);

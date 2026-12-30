@@ -52,6 +52,12 @@ Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game
 Tombol **+** melewati video pembuka, prolog, dan video muat misi. Saat bermain, + tetap membuka menu jeda. Kode: `lewati_video` di `runtime/pad.inc`;
 video ditandai selesai seperti habis sendiri, jadi game memakai jalurnya sendiri.
 
+## Efek
+
+Diukur di menu, video, dan misi pertama: semua fitur GX yang dipakai game sudah ditiru (kabut, cahaya, bayangan, blur, campuran, film, anisotropi).
+Fitur yang belum ditiru dicatat di log sebagai `[gx] efek belum ditiru: ...` bila misi lain memakainya. Sengaja tidak ditiru: penghalus vertikal
+untuk TV (filter salinan layar). Suara: game tidak memakai filter low-pass; gema hanya dipakai menu HOME. Getar dimatikan atas permintaan.
+
 ## Cheat
 
 `config.ini` bagian `[cheat]`: `unlimited_ammo = true` menjaga cadangan peluru dan granat tetap penuh; magasin tetap habis dan harus reload.
