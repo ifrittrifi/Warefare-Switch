@@ -3,7 +3,7 @@ name: translate
 on:
   workflow_dispatch:   # hanya manual
 permissions:
-  contents: read
+  contents: write   # menaruh hasil di cabang terjemahan
 jobs:
   translate:
     runs-on: ubuntu-24.04
@@ -63,3 +63,12 @@ jobs:
             mine/mw3-tanpa-statefree.txt
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Simpan hasil ke cabang terjemahan
+        run: |
+          mkdir hasil && cd hasil
+          tar c -C ../wc/build/mw3 . | xz -T0 -6 | split -b 90m - terjemahan.tar.xz.
+          cp ../translate.log . ; git -C ../mine rev-parse HEAD > sumber.txt
+          git init -q -b terjemahan && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Hasil terjemahan"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" terjemahan
