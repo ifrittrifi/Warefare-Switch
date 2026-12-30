@@ -358,4 +358,14 @@ sub(relcs, r"var bssOffset = AlignUp\(CalculateBssOffset\(raw\.Length\), bssAlig
     + "var totalSize = Math.Max((uint)raw.Length, checked(bssOffset + bssSize));")
 sub(relcs, r"(            ApplyRelocations\(buffer, baseAddress, dolBaseAddress\);\n        \}\n)",
     lambda m: m.group(1) + "        Array.Clear(buffer, (int)ReadUInt32(_raw, 0x48), buffer.Length - (int)ReadUInt32(_raw, 0x48));\n")
+# ---------------- pengecualian state-free ----------------
+# Penerjemah berhenti ("State-free ABI at X retained CpuContext access") bila fungsi yang dipilihnya untuk panggilan tanpa
+# CpuContext ternyata masih membutuhkannya. Fungsi di berkas MW3_TANPA_STATEFREE dikeluarkan dari pilihan itu (pemanggilnya
+# ikut keluar sendiri) dan memakai panggilan biasa: hasilnya sama, hanya sedikit lebih lambat. Lihat tools/terjemahkan.sh.
+sub(cli, r"(            var eligibleComponents = components\n)", lambda m: '''            var tanpaStateFree = new HashSet<uint>();
+            if (Environment.GetEnvironmentVariable("MW3_TANPA_STATEFREE") is { Length: > 0 } berkasTanpa && System.IO.File.Exists(berkasTanpa))
+                foreach (var baris in System.IO.File.ReadAllLines(berkasTanpa))
+                    if (baris.Trim() is { Length: 8 } teks) tanpaStateFree.Add(Convert.ToUInt32(teks, 16));
+''' + m.group(1))
+sub(cli, r"(eligible = component\.All\(address =>\n)", lambda m: m.group(1) + "                        !tanpaStateFree.Contains(address) &&\n")
 print("patch_wc: ok")

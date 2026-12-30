@@ -48,9 +48,7 @@ jobs:
           cp mine/mw3.yml mine/mw3-map.txt wc/projects/mw3/
           cd wc
           dotnet build translator/src/Translator.Cli/Translator.Cli.csproj -c Release > "$RUNNER_TEMP/dotnet.log" || { cat "$RUNNER_TEMP/dotnet.log"; exit 1; }
-          dotnet translator/src/Translator.Cli/bin/Release/net8.0/Translator.Cli.dll \
-            translate-recursive "$mulai" --project projects/mw3/mw3.yml > "$GITHUB_WORKSPACE/translate.log" 2>&1 \
-            || { tail -n 80 "$GITHUB_WORKSPACE/translate.log"; exit 1; }
+          bash ../mine/tools/terjemahkan.sh "$mulai" "$GITHUB_WORKSPACE/translate.log" "$GITHUB_WORKSPACE/mine/mw3-tanpa-statefree.txt"
           tail -n 15 "$GITHUB_WORKSPACE/translate.log"
           python3 "$GITHUB_WORKSPACE/mine/tools/periksa_terjemahan.py" build/mw3/functions
           python3 "$GITHUB_WORKSPACE/mine/tools/susun_panggilan.py" build/mw3/functions
@@ -60,6 +58,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: translate-log
-          path: translate.log
+          path: |
+            translate.log
+            mine/mw3-tanpa-statefree.txt
           if-no-files-found: ignore
           retention-days: 7
