@@ -49,8 +49,8 @@ Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game
 
 ## Cheat
 
-`config.ini` bagian `[cheat]`: `unlimited_ammo = 1` (bawaan) menjaga cadangan peluru dan granat tetap penuh; magasin tetap habis dan harus reload.
-`0` mematikannya. Kode: `runtime/curang.inc`.
+`config.ini` bagian `[cheat]`: `unlimited_ammo = true` (bawaan) menjaga cadangan peluru dan granat tetap penuh; magasin tetap habis dan harus reload.
+`false` mematikannya. Kode: `runtime/curang.inc`.
 
 ## Tahap
 
