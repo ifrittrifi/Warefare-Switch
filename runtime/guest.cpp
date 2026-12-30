@@ -152,6 +152,7 @@ void sim_tumpukan(const char *);
 #include "pad.inc"
 #include "vi.inc"
 #define ASLI(addr) extern "C" void __real_func_##addr(CpuContext *);
+#include "curang.inc"
 #include "hooks.inc"
 
 extern "C" void guest_run(void) {

@@ -47,6 +47,11 @@ MP dan SO memakai FIFO 0x89800, jadi alamatnya 0x802D5000 (belum dicoba).
 
 Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game.rel 0x8036C000`
 
+## Cheat
+
+`config.ini` bagian `[cheat]`: `unlimited_ammo = 1` (bawaan) menjaga cadangan peluru dan granat tetap penuh; magasin tetap habis dan harus reload.
+`0` mematikannya. Kode: `runtime/curang.inc`.
+
 ## Tahap
 
 - [x] 1. Alat ekstrak dan pemeriksa

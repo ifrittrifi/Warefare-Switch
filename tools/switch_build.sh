@@ -61,7 +61,7 @@ link)
   WRAP=""
   # hook di dalam #ifndef __SWITCH__ hanya untuk simulasi: pembungkusnya tidak dikompilasi di sini (sama dengan tools/daftar_hook.py)
   awk '/^[ \t]*#[ \t]*if/ {n++; mati[n] = mati[n-1] || /ifndef[ \t]+__SWITCH__/; next}
-       /^[ \t]*#[ \t]*endif/ {n--; next}  !mati[n]' "$MINE/runtime/hooks.inc" > "$O/hook_switch.txt"
+       /^[ \t]*#[ \t]*endif/ {n--; next}  !mati[n]' "$MINE/runtime/curang.inc" "$MINE/runtime/hooks.inc" > "$O/hook_switch.txt"
   for a in $(grep -oE '^(TRACE|SKIP)\([0-9A-F]+|__wrap_func_[0-9A-F]{8}' "$O/hook_switch.txt" | grep -oE '[0-9A-F]{8}$' | sort -u); do
     grep -qx "$a" "$O/funcs.txt" || { echo "hook menunjuk fungsi yang tidak ada: $a"; exit 1; }
     WRAP="$WRAP -Wl,--wrap=func_$a"

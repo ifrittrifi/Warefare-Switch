@@ -4,9 +4,9 @@
 import os, re, sys
 from collections import Counter
 akar = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-hook, kait = os.path.join(akar, "runtime", "hooks.inc"), set()
-if os.path.exists(hook):
-    kait = set(re.findall(r"(?:^(?:TRACE|SKIP)\(|__wrap_func_)([0-9A-F]{8})", open(hook).read(), re.M))
+kait = set()
+for hook in (os.path.join(akar, "runtime", n) for n in ("curang.inc", "hooks.inc")):
+    if os.path.exists(hook): kait |= set(re.findall(r"(?:^(?:TRACE|SKIP)\(|__wrap_func_)([0-9A-F]{8})", open(hook).read(), re.M))
 salah, ada = Counter(), set()
 for nama in os.listdir(sys.argv[1]):
     if not nama.endswith(".cpp"): continue
