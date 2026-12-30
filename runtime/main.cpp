@@ -6,6 +6,7 @@
 #include "gpu.h"
 #include <mesabo2/mesabo2.h>
 #include <switch.h>
+#include <unistd.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>

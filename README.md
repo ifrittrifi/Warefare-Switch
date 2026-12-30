@@ -55,6 +55,7 @@ Mengulang `siapkan.py`: `python3 tools/siapkan.py main.dol <Inazuma-Switch> game
 - [x] 3a. Runtime dan simulasi: boot, pemuat, modul campaign berjalan
 - [x] 3b. Simulasi sampai menu dan masuk misi
 - [ ] 4. Kontrol, suara, video
+- [ ] NRO: skrip build siap (`full-build`, manual), tertahan penagihan GitHub Actions; sumber runtime lolos pemeriksaan sintaks
 - [ ] 5. Satu misi campaign di simulasi
 - [ ] 6. Boot dan ukur di Switch
 
