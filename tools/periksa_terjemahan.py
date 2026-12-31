@@ -17,6 +17,10 @@ if not ada: sys.exit("tidak ada fungsi hasil terjemahan")
 for a in sorted(kait - ada): salah[a + " (tidak diterjemahkan)"] += 1
 for a, n in sorted(salah.items()): print(f"hook {a} terlewati di {n} tempat")
 if salah: sys.exit("terjemahan salah: hook di atas tidak akan bekerja")
+# fungsi pengulit: register pasangan tidak boleh dipotong menjadi nilai tunggal antarblok (lihat patch_wc.py)
+for a in ("806A5414", "806A5B9C", "806A6400", "806A6B10"):
+    n = len(re.findall(r"^\s*f(\d+)\.d = PPC_PsToScalarInline\(f\1\.d\);", open(os.path.join(sys.argv[1], f"func_{a}.cpp")).read(), re.M))
+    if n: sys.exit(f"terjemahan salah: func_{a} membuang ps1 di {n} tempat (model manusia akan gepeng)")
 # penerjemah melewati fungsi yang gagal dibaca tanpa menghentikan build
 peta = {l.split()[0].upper(): l.split()[1] for l in open(os.path.join(akar, "mw3-map.txt")) if l.strip()}
 hilang = sorted(set(peta) - ada)

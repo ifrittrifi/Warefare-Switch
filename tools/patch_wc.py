@@ -262,6 +262,18 @@ sub(jt, r"(                value = unchecked\(\(uint\)\(hi \+ low\)\);\n        
                 break;
             }
 """)
+# Register pasangan (paired single) di pertemuan antarblok. Bawaannya register dianggap berisi pasangan hanya bila SEMUA jalur
+# masuk mengisinya dengan pasangan; bila tidak, separuh nilainya (ps1) dibuang di jalur yang berisi pasangan. Fungsi pengulit
+# game (806A5414, 806A5B9C, 806A6400, 806A6B10) memuat matriks tulang di satu putaran dan memakainya di putaran berikutnya:
+# ps1 hilang, Y semua vertex menjadi sama dengan X, sehingga manusia dan tangan pemain gepeng dan tidak terlihat.
+# Sekarang cukup SATU jalur berisi pasangan (termasuk jalur blok ke dirinya sendiri); nilai tunggal dari jalur lain digandakan
+# (ps1 = ps0), sama seperti isi register sesudah lfs di CPU aslinya.
+loc = Path(sys.argv[1]) / "translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.Locals.cs"
+sub(loc, r"(inMasks|outMasks)\[i\] = isEntryBlock\[i\] \? 0u : allFloatRegisters;", lambda m: m.group(1) + "[i] = 0u;", 2)
+sub(loc, r"        const uint allFloatRegisters = uint\.MaxValue;\n", "")
+sub(loc, r"            var label = blocks\[i\]\.Label;\n            predecessors\[i\] = cfg\.Predecessors\(label\)\n                \.Where\(p => !p\.Equals\(label, StringComparison\.OrdinalIgnoreCase\)\)\n                \.ToList\(\);",
+    "            predecessors[i] = cfg.Predecessors(blocks[i].Label).ToList();")
+sub(loc, r"newIn &= outMasks\[blockIndices\[preds\[p\]\]\];", "newIn |= outMasks[blockIndices[preds[p]]];")
 # Bentuk bertitik (Rc=1) ps_add. ps_sub. ps_mul. ps_merge10. dst. belum dikenal penerjemah (dipakai port Wii lain,
 # mis. 0x800A8740). Diperlakukan seperti bentuk bertitik yang sudah dikenal (ps_muls0. dst.): hasilnya sama dengan
 # bentuk tanpa titik; CR1 (tanda pengecualian FPSCR) tidak diisi.
