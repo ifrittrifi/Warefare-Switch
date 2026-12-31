@@ -124,9 +124,10 @@ SKIP(800AA480, "PPCHalt", (host_log("[galat] PPCHalt lr=0x%08X", c->lr), thread_
 SKIP(8000DE2C, "assert_pemuat", (host_log("[galat] assert \"%s\" %s:%u lr=0x%08X", guest_str(c->gpr[3]).c_str(), guest_str(c->gpr[4]).c_str(), c->gpr[5], c->lr), thread_report(c->gpr[1]), host_guest_halt()))
 
 // Pengurai gambar bekerja sejajar dengan game. Aslinya, sesudah mengirim semua perintah gambar di ujung frame, game diam menunggu
-// GPU selesai (806898CC -> 8069F3D8); di sini berarti menunggu pengurai 13-25 ms tiap frame. Selama bermain penungguan itu dipindah
-// ke awal penggambaran frame berikutnya (803DAF60, SCR_UpdateScreen): sebelum titik itu game hanya mengerjakan logika dan tidak
-// menulis data yang dibaca pengurai (diukur: penulisan pertama selalu di dalam fungsi tersebut).
+// GPU selesai (806898CC -> 8069F3D8). Di Wii game menunggu di sini tiap akhir frame; di port ini berarti menunggu pengurai 13-25 ms.
+// Penampung datanya ganda: selama satu frame penuh game tidak menulis satu byte pun yang dibaca pengurai untuk frame sebelumnya (diukur
+// dengan mengunci semua halaman yang dibaca pengurai, 60 frame lebih sambil bergerak dan menembak). Jadi selama bermain yang ditunggu di
+// sini cukup frame SEBELUMNYA, yang hampir selalu sudah selesai.
 extern "C" void func_8069DDCC(CpuContext *);   // catatan GPU selesai sampai tanda ini
 static uint64_t g_tundaNomor;   // 0 = tidak ada frame yang belum ditunggu
 static void gx_tunda_selesai(CpuContext *c) {
@@ -148,5 +149,3 @@ SKIP(8069F3D8, "R_WaitGPU", ([](CpuContext *x) {
     MemoryInline::Write8Slow(0x80946614, 1);
     x->gpr[3] = 0;   // tidak kehabisan waktu
 }(c)))
-ASLI(803DAF60)
-SKIP(803DAF60, "SCR_UpdateScreen", (gx_tunda_selesai(c), __real_func_803DAF60(c)))

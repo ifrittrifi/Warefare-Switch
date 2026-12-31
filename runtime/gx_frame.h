@@ -28,7 +28,7 @@ constexpr int GX_SPEK_VERT = 24, GX_SPEK_FRAG = 87, GX_SPEK = GX_SPEK_VERT + GX_
 // Semua yang menentukan pipeline. Yang tidak dipakai harus nol agar pipeline yang sama tidak dibuat dua kali.
 struct GxPipe {
     uint32_t spek[GX_SPEK];         // [0..23] XF, [24..] TEV (dinomori mulai 32)
-    uint32_t vfmt;                  // bit 0 normal, 1 warna 0, 2 warna 1, 3 indeks matriks, 4-7 jumlah uv
+    uint32_t vfmt;                  // bit 0 normal, 1 warna 0, 2 warna 1, 3 indeks matriks, 4-7 jumlah uv, 8 garis singgung
     uint32_t stride;
     uint32_t campur;                // bit 0 aktif, 1-3 sumber, 4-6 tujuan, 7 kurang, 8 tulis warna, 9 tulis alfa, 10 alfa sumber dari keluaran kedua
     uint32_t dalam;                 // bit 0 uji, 1-3 fungsi, 4 tulis

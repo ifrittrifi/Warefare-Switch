@@ -193,7 +193,9 @@ std::vector<uint32_t> shader_vertex(const GxPipe &p) {
     if (vf & 2) w0 = r.masukan(4, 2);
     if (vf & 4) w1 = r.masukan(4, 3);
     if (vf & 8) for (uint32_t i = 0; i < 3; i++) mt[i] = r.mentah(Load, r.tuv4, {r.lokasi(Input, r.tuv4, 4 + i)});
-    for (uint32_t i = 0; i < (vf >> 4) && i < 8; i++) uv[i] = r.masukan(2, 7 + i);
+    for (uint32_t i = 0; i < (vf >> 4 & 15) && i < 8; i++) uv[i] = r.masukan(2, 7 + i);
+    V garis[2];
+    if (vf & 256) for (uint32_t i = 0; i < 2; i++) garis[i] = r.masukan(3, 13 + i);
     if (!w0.id) w0 = r.k(1, 4);
     if (!w1.id) w1 = w0;
 
@@ -271,11 +273,12 @@ std::vector<uint32_t> shader_vertex(const GxPipe &p) {
         V s;
         if (baris == 0) s = pos;
         else if (baris == 1) s = nrm.id ? nrm : r.k(0, 3);
+        else if ((baris == 3 || baris == 4) && garis[0].id) s = garis[baris - 3];
         else {
             const V t = baris >= 5 ? uv[(baris - 5) & 7] : V{};
             s = r.rangkai(t.id ? t : r.k(0, 2), r.k(1));
         }
-        if (!(reg & 4) && baris < 2) s = r.rangkai(r.ambil(s, {0, 1}), r.k(1));     // bentuk masukan AB11
+        if (!(reg & 4) && baris < 5) s = r.rangkai(r.ambil(s, {0, 1}), r.k(1));     // bentuk masukan AB11
         s = r.rangkai(s, r.k(1));
         V t = kali3(XF(pos), matriks(1 + i), s, reg & 2 ? 3 : 2);
         if (k[22]) {

@@ -27,7 +27,10 @@ namespace RecompMod { std::atomic<uint8_t> g_executableWriteGuardPages[kExecutab
 
 namespace {
 uint8_t *mem1, *mem2;
-uint8_t lcache[0x4000] __attribute__((aligned(64)));
+// Locked cache ditaruh di celah blok pada alamat game 0x8F000000. Kode modul memakai alamat itu langsung (tools/susun_panggilan.py) sehingga
+// pengulit model lewat jalur cepat; 0xE0000000 tetap menunjuk isi yang sama untuk kode SDK.
+constexpr uint32_t LC_N = 0x4000, LC_ALAMAT = 0x8F000000;
+uint8_t *lcache;
 uint64_t mmio_reads, mmio_writes, bad;
 uint32_t last_mmio, idle_reads;
 
@@ -43,7 +46,8 @@ void map_fast(uint32_t base, uint8_t *host, uint32_t size) {
     }
 }
 uint8_t *ptr(uint32_t a, uint32_t len) {
-    if (a >= 0xE0000000u) return (a - 0xE0000000u) + uint64_t(len) <= sizeof lcache ? lcache + (a - 0xE0000000u) : nullptr;
+    if (a >= 0xE0000000u) return (a - 0xE0000000u) + uint64_t(len) <= LC_N ? lcache + (a - 0xE0000000u) : nullptr;
+    if (a - LC_ALAMAT < LC_N) return a - LC_ALAMAT + uint64_t(len) <= LC_N ? lcache + (a - LC_ALAMAT) : nullptr;
     uint32_t seg = a >> 28, off = a & 0x0FFFFFFF;
     if ((seg == 0x0 || seg == 0x8 || seg == 0xC) && off + uint64_t(len) <= MEM1_N) return mem1 + off;
     if ((seg == 0x1 || seg == 0x9 || seg == 0xD) && off + uint64_t(len) <= MEM2_N) return mem2 + off;
@@ -216,7 +220,8 @@ static bool siapkan_blok() {
 #endif
     if (!blok) { host_log("memori kurang: perlu %u MB. Buka lewat game (tahan R), bukan lewat album", BLOK_N >> 20); return false; }
     mem1 = blok; mem2 = blok + 0x10000000;
-    std::memset(mem1, 0, MEM1_N); std::memset(mem2, 0, MEM2_N);
+    lcache = blok + (LC_ALAMAT - 0x80000000u);
+    std::memset(mem1, 0, MEM1_N); std::memset(mem2, 0, MEM2_N); std::memset(lcache, 0, LC_N);
     g_mw3BlokDasar = reinterpret_cast<uint8_t *>(reinterpret_cast<uintptr_t>(blok) - 0x80000000u);
 #ifndef __SWITCH__
     g_mw3Dasar = g_mw3BlokDasar;
@@ -227,6 +232,7 @@ extern "C" int guest_load_dol(const char *path) {
     if (!siapkan_blok()) return 4;
     for (uint32_t base : {0x00000000u, 0x80000000u, 0xC0000000u}) map_fast(base, mem1, MEM1_N);
     for (uint32_t base : {0x10000000u, 0x90000000u, 0xD0000000u}) map_fast(base, mem2, MEM2_N);
+    map_fast(LC_ALAMAT, lcache, MemoryInline::kPageSize + 1);
     FILE *f = std::fopen(path, "rb");
     if (!f) { host_log("tidak bisa membuka %s", path); return 1; }
     uint8_t h[0x100];

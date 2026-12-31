@@ -12,12 +12,15 @@ pthread_mutex_t front_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t front_cond = PTHREAD_COND_INITIALIZER;
 uint64_t g_tunggu_layar;           // lama pengurai menunggu frame sebelumnya diambil GPU
 
+bool cek_garis = true, pakai_garis;   // ada koordinat tekstur yang dihitung dari garis singgung (normal ke-2 dan ke-3 di vertex)?
+
 float xff(uint32_t a) { float f; memcpy(&f, &xf[a], 4); return f; }
 
 void xf_write(uint32_t a, uint32_t v) {
     if (a >= 0x1060 || xf[a] == v) return;
     xf[a] = v;
     ubah_xf = true;
+    if (a >= 0x103F && a <= 0x1047) cek_garis = true;
     if (a < 0x1000) {
         kotor_xf |= 1u << (a >> 8);
         if (a >> 8 == 5) ubah_xfreg = true;         // matriks kedua koordinat tekstur ikut menentukan shader (post_identitas)
@@ -131,7 +134,7 @@ uint32_t blok_tev() {
 
 // ---------------- vertex ----------------
 struct Attr { uint32_t mode, at, fmt, n; float scale; const uint8_t *base; uint32_t limit, stride, size; };
-struct Plan { uint64_t sidik; uint32_t versi, vfmt, stride, nmtx; uint8_t mtx_ke[9]; Attr pos, nrm, col[2], uv[8]; };
+struct Plan { uint64_t sidik; uint32_t versi, vfmt, stride, nmtx; uint8_t mtx_ke[9]; Attr pos, nrm, col[2], uv[8], garis[2]; };
 Plan g_plan[8];
 uint32_t bagian_byte(uint32_t fmt) { return comp_bytes(fmt); }
 
@@ -145,6 +148,15 @@ void attr_dasar(Attr &x, int array) {
 }
 const Plan &plan_vertex(uint32_t f) {
     Plan &pl = g_plan[f];
+    if (cek_garis) {
+        cek_garis = false;
+        bool ada = false;
+        for (uint32_t i = 0; i < std::min(xf[0x103F] & 15, 8u); i++) {
+            const uint32_t r = xf[0x1040 + i];
+            ada |= !(r >> 4 & 7) && ((r >> 7 & 31) == 3 || (r >> 7 & 31) == 4);
+        }
+        if (ada != pakai_garis) { pakai_garis = ada; g_susunan++; }
+    }
     if (pl.versi == g_susunan) return pl;
     const uint32_t a = vat_a[f], b = vat_b[f], cg = vat_c[f];
     pl = Plan{};
@@ -181,18 +193,30 @@ const Plan &plan_vertex(uint32_t f) {
     }
     attr_dasar(pl.pos, 0);
     attr_dasar(pl.nrm, 1);
+    const bool garis = pakai_garis && nm && nbt && nuv <= 6;
+    if (garis) for (uint32_t i = 0; i < 2; i++) {
+        Attr &g = pl.garis[i];
+        const uint32_t geser = (i + 1) * pl.nrm.size;
+        g = pl.nrm;
+        if (nm == 1) g.at += geser;
+        else {
+            if (a >> 31) g.at += (i + 1) * (nm == 2 ? 1 : 2);     // tiga indeks terpisah
+            g.base = g.limit > geser ? g.base + geser : nullptr;
+            g.limit = g.base ? g.limit - geser : 0;
+        }
+    }
     attr_dasar(pl.col[0], 2);
     attr_dasar(pl.col[1], 3);
     // sidik susunan: format, larik sumber, dan langkahnya
     uint64_t s = 0xCBF29CE484222325ull;
     auto campur = [&](uint64_t v) { s = (s ^ v) * 0x9E3779B97F4A7C15ull; s ^= s >> 32; };
-    campur(uint64_t(a) << 32 | b); campur(uint64_t(cg) << 32 | vcd_lo); campur(vcd_hi);
+    campur(uint64_t(a) << 32 | b); campur(uint64_t(cg) << 32 | vcd_lo); campur(vcd_hi | uint64_t(garis) << 32);
     auto larik = [&](const Attr &x) { if (x.mode > 1) { campur(uint64_t(uintptr_t(x.base))); campur(uint64_t(x.stride) << 32 | x.limit); } };
     larik(pl.pos); larik(pl.nrm); larik(pl.col[0]); larik(pl.col[1]);
     for (const Attr &x : pl.uv) larik(x);
     pl.sidik = s;
-    pl.vfmt = (nm ? 1 : 0) | (pl.col[0].mode ? 2 : 0) | (pl.col[1].mode ? 4 : 0) | (pl.nmtx ? 8 : 0) | nuv << 4;
-    pl.stride = 12 + (nm ? 12 : 0) + (pl.col[0].mode ? 4 : 0) + (pl.col[1].mode ? 4 : 0) + (pl.nmtx ? 12 : 0) + nuv * 8;
+    pl.vfmt = (nm ? 1 : 0) | (pl.col[0].mode ? 2 : 0) | (pl.col[1].mode ? 4 : 0) | (pl.nmtx ? 8 : 0) | nuv << 4 | (garis ? 256 : 0);
+    pl.stride = 12 + (nm ? 12 : 0) + (pl.col[0].mode ? 4 : 0) + (pl.col[1].mode ? 4 : 0) + (pl.nmtx ? 12 : 0) + nuv * 8 + (garis ? 24 : 0);
     return pl;
 }
 uint32_t color_value(const uint8_t *p, uint32_t fmt) {
@@ -279,10 +303,11 @@ void tulis_vertex_ke(const Plan &pl, const uint8_t *src, uint32_t count, uint32_
         }
         out += 12;
     }
-    for (uint32_t i = 0; i < (pl.vfmt >> 4); i++, out += 8) {
+    for (uint32_t i = 0; i < (pl.vfmt >> 4 & 15); i++, out += 8) {
         if (pl.uv[i].mode) angka<2>(src, count, vsize, pl.uv[i], out, pl.stride);
         else for (uint32_t k = 0; k < count; k++) memset(out + k * pl.stride, 0, 8);
     }
+    if (pl.vfmt & 256) for (const Attr &g : pl.garis) { angka<3>(src, count, vsize, g, out, pl.stride); out += 12; }
 }
 
 void tulis_vertex(const Plan &pl, const uint8_t *src, uint32_t count, uint32_t vsize) {
@@ -363,8 +388,9 @@ void lapor_fitur(const GxPipe &p) {
     for (uint32_t i = 0; i < p.spek[5]; i++) {
         const uint32_t jenis = p.spek[6 + i] >> 4 & 7, baris = p.spek[6 + i] >> 7 & 31;
         lapor(0, jenis == 1, "emboss");
-        if (!jenis && baris >= 2 && baris <= 4 && !(sudah >> 1 & 1)) host_log("[gx] koordinat %u dari baris %u, vat=%08X vcd=%08X", i, baris, vat_a[0], vcd_lo);
-        lapor(1, !jenis && baris >= 2 && baris <= 4, "koordinat dari warna/binormal");
+        const bool lewat = !jenis && (baris == 2 || ((baris == 3 || baris == 4) && !(p.vfmt & 256)));
+        if (lewat && !(sudah >> 1 & 1)) host_log("[gx] koordinat %u dari baris %u, vfmt=%X vat=%08X vcd=%08X", i, baris, p.vfmt, vat_a[0], vcd_lo);
+        lapor(1, lewat, "koordinat dari warna/binormal");
     }
     for (uint32_t s = 0; s < p.spek[GX_SPEK_VERT]; s++) {
         const uint32_t ras = p.spek[GX_SPEK_VERT + 65 - 32 + s] >> 7 & 7;
@@ -669,6 +695,7 @@ bool urai_simpanan(Simpanan &s, const uint8_t *p, size_t len, uint32_t f, const 
     };
     larik(pl.pos); larik(pl.nrm); larik(pl.col[0]); larik(pl.col[1]);
     for (const Attr &x : pl.uv) larik(x);
+    for (const Attr &x : pl.garis) larik(x);
     if (!sah) return false;
     for (Rentang &x : s.rentang) x.sidik = sidik_rentang(x.p, x.len);
     s.nvertex = n;

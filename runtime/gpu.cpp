@@ -251,7 +251,8 @@ VkPipeline buat_pipeline(const GxPipe &k) {
     tambah(k.vfmt & 2, 2, VK_FORMAT_R8G8B8A8_UNORM, 4);
     tambah(k.vfmt & 4, 3, VK_FORMAT_R8G8B8A8_UNORM, 4);
     for (uint32_t i = 0; i < 3; i++) tambah(k.vfmt & 8, 4 + i, VK_FORMAT_R8G8B8A8_UINT, 4);
-    for (uint32_t i = 0; i < 8; i++) tambah(i < k.vfmt >> 4, 7 + i, VK_FORMAT_R32G32_SFLOAT, 8);
+    for (uint32_t i = 0; i < 8; i++) tambah(i < (k.vfmt >> 4 & 15), 7 + i, VK_FORMAT_R32G32_SFLOAT, 8);
+    for (uint32_t i = 0; i < 2; i++) tambah(k.vfmt & 256, 13 + i, VK_FORMAT_R32G32B32_SFLOAT, 12);   // garis singgung menempati uv 6-7
     d.vi.vertexBindingDescriptionCount = 1; d.vi.pVertexBindingDescriptions = &bind;
     d.vi.vertexAttributeDescriptionCount = n; d.vi.pVertexAttributeDescriptions = attr;
     d.ia.topology = (k.bentuk & 3) == 1 ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : (k.bentuk & 3) == 2 ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;

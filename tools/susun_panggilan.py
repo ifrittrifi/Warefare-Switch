@@ -42,6 +42,13 @@ def konteks(s):
     return "\n".join(hasil)
 
 
+# Locked cache (0xE0000000) dipindah ke 0x8F000000, celah yang ikut dipesan di blok RAM (runtime/memory.cpp): pengulit model membaca dan
+# menulisnya puluhan ribu kali per frame, dan alamat di atas 0xBFFFFFFF selalu lewat jalur lambat. Hanya kode modul; yang memakai
+# "& -536870912" adalah topeng bit, bukan alamat.
+def kunci(s):
+    return re.subn(r"(= |\+ )-536870912(?=[;)])", rf"\g<1>{0x8F000000 - (1 << 32)}", s)
+
+
 # setjmp game. longjmp-nya (runtime/hooks.inc) memulihkan register game lalu melompat ke titik host yang disimpan di sini, jadi semua
 # register yang disimpan fungsi ini di variabel lokal harus dibaca ulang dari ctx.
 SETJMP = "8005F5B0"
@@ -66,9 +73,13 @@ def lompat(s):
 
 
 panggil, tetap = re.compile(r"InvokeDirectCpu<0x([0-9A-F]{8})u>\(ctx\);"), 0
+pindah = 0
 for n, s in isi.items():
     if "// susun_panggilan" in s: continue
     pakai, s = set(), konteks(alamat(s))
+    if n[5:13] >= "8036C000":
+        s, k = kunci(s)
+        pindah += k
     def ganti(m):
         a = m[1]
         if a not in mask: return m[0]
@@ -88,4 +99,4 @@ with open(os.path.join(F, "jaga_panggilan.cpp"), "w") as f:
     f.write('#include "guest_abi/guest_abi.h"\n')
     for a, m in sorted(mask.items()):
         if m: f.write(f'extern "C" void func_{a}(CpuContext*);\nextern "C" void jaga_{a}(CpuContext* c) {{ PpcFixedNonvolatileFprGuard<0x{m:08X}u> jaga(c); func_{a}(c); }}\n')
-print(f"susun_panggilan: {len(mask)} fungsi, {sum(1 for m in mask.values() if m)} dijaga, {tetap} panggilan tetap lewat tabel")
+print(f"susun_panggilan: {len(mask)} fungsi, {sum(1 for m in mask.values() if m)} dijaga, {tetap} panggilan tetap lewat tabel, {pindah} alamat locked cache dipindah")

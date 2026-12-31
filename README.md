@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: di Switch (build ec37b5a) misi pertama "Black Tuesday" berjalan tanpa berhenti pada 18-35 fps, tetapi prajurit di dekat pemain dan tangan pemain masih tidak terlihat (tanda register pasangan dihapus phi di penerjemah). Sudah diperbaiki dan kini diperiksa saat build; menunggu diuji di Switch.
+Status: di Switch (build dd2b334) misi pertama "Black Tuesday" berjalan 22-31 fps, bagian berikutnya 15-25 fps; yang membatasi adalah CPU game.
 
 | Berkas | Guna |
 |---|---|
