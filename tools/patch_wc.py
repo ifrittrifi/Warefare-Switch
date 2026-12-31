@@ -274,6 +274,11 @@ sub(loc, r"        const uint allFloatRegisters = uint\.MaxValue;\n", "")
 sub(loc, r"            var label = blocks\[i\]\.Label;\n            predecessors\[i\] = cfg\.Predecessors\(label\)\n                \.Where\(p => !p\.Equals\(label, StringComparison\.OrdinalIgnoreCase\)\)\n                \.ToList\(\);",
     "            predecessors[i] = cfg.Predecessors(blocks[i].Label).ToList();")
 sub(loc, r"newIn &= outMasks\[blockIndices\[preds\[p\]\]\];", "newIn |= outMasks[blockIndices[preds[p]]];")
+# Phi di awal blok tidak ditulis ke C++ (register tetap f0..f31), jadi tidak mengubah isi register: keadaannya sudah ditentukan
+# gabungan jalur masuk di atas. Bawaannya phi menghapus tanda pasangan bila satu saja jalurnya tunggal, sehingga keadaan keluar
+# blok berbunyi "tunggal" padahal isinya pasangan, dan blok berikutnya membaca bit pasangan sebagai satu angka (manusia hilang).
+sub(loc, r"(var destBit = PairedFloatRegisterBit\(phi\.Destination\);\n\s*if \(destBit < 0)\)",
+    lambda m: m.group(1) + " || Translator.Core.Analysis.GuestStateLivenessAnalyzer.IsCoalescedPhi(phi))")
 # Bentuk bertitik (Rc=1) ps_add. ps_sub. ps_mul. ps_merge10. dst. belum dikenal penerjemah (dipakai port Wii lain,
 # mis. 0x800A8740). Diperlakukan seperti bentuk bertitik yang sudah dikenal (ps_muls0. dst.): hasilnya sama dengan
 # bentuk tanpa titik; CR1 (tanda pengecualian FPSCR) tidak diisi.
