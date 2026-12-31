@@ -85,6 +85,7 @@ std::vector<GxPerintah> tunda;
 struct Sampah { Image img; VkFramebuffer fb; uint64_t sejak; };
 std::vector<Sampah> sampah;                 // dibuang setelah GPU pasti selesai memakainya
 struct Slot { Buffer vertex, indeks, reg, staging; } slots[GPU_SLOTS];
+Buffer kolam_model;                         // model yang tidak berubah (gx_frame.h)
 uint64_t tick;
 bool efb_siap, have_image;
 
@@ -531,6 +532,7 @@ bool draw(VkCommandBuffer cmd, unsigned slot, const GxFrame &f) {
     }
     bool dalam_pass = false;
     VkPipeline terpasang = VK_NULL_HANDLE;
+    bool dari_kolam = false;            // buffer vertex/indeks yang sedang terpasang
     const GxPerintah *lalu = nullptr;
     VkDescriptorSet tekstur = VK_NULL_HANDLE;
     auto buka = [&] {
@@ -542,6 +544,7 @@ bool draw(VkCommandBuffer cmd, unsigned slot, const GxFrame &f) {
         const VkDeviceSize nol = 0;
         vkCmdBindVertexBuffers_(cmd, 0, 1, &sl.vertex.buf, &nol);
         vkCmdBindIndexBuffer_(cmd, sl.indeks.buf, 0, VK_INDEX_TYPE_UINT16);
+        dari_kolam = false;
         dalam_pass = true;
         terpasang = VK_NULL_HANDLE;
         lalu = nullptr;
@@ -633,6 +636,12 @@ bool draw(VkCommandBuffer cmd, unsigned slot, const GxFrame &f) {
         if (rinci.tik) {
             const uint32_t c = f.pipa[p.pipa].campur;
             rinci.gambar(cmd, slot, !(c & 1) || (f.pipa[p.pipa].dalam & 17) == 17 ? K_PADAT : c >> 7 & 1 ? K_LAIN : (c >> 4 & 7) == 5 ? ((c >> 1 & 7) == 4 ? K_ALFA : K_LAIN) : (c >> 4 & 7) == 1 ? K_ADITIF : K_LAIN);
+        }
+        if (p.tetap != dari_kolam) {
+            const VkDeviceSize nol = 0;
+            vkCmdBindVertexBuffers_(cmd, 0, 1, p.tetap ? &kolam_model.buf : &sl.vertex.buf, &nol);
+            vkCmdBindIndexBuffer_(cmd, p.tetap ? kolam_model.buf : sl.indeks.buf, 0, VK_INDEX_TYPE_UINT16);
+            dari_kolam = p.tetap;
         }
         vkCmdDrawIndexed_(cmd, p.jumlah, 1, p.indeks, int32_t(p.vertex / f.pipa[p.pipa].stride), 0);
         lalu = &p;
@@ -730,6 +739,8 @@ bool gpu_init(const GpuDevice &d, int n, const char *folder_shader, bool rincian
         OK(vkCreateGraphicsPipelines_(d.device, cache, 1, &k.pi, nullptr, i ? &pipa_layar : &pipa_salin));
     }
     for (VkDescriptorPool &p : pool) if (!(p = buat_kolam(1024, 1024, 4))) return false;   // salinan EFB dan blok register
+    if (grow(kolam_model, KOLAM_GPU, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) g_kolamGpu = kolam_model.map;
+    else kolam_model = Buffer{};
     VkPhysicalDeviceProperties sifat;
     reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(d.gipa(d.instance, "vkGetPhysicalDeviceProperties"))(d.physical, &sifat);
     aniso_maks = sifat.limits.maxSamplerAnisotropy;

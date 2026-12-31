@@ -44,6 +44,7 @@ enum GxJenis : uint8_t { GX_GAMBAR, GX_SALIN, GX_HAPUS, GX_TAMPIL };
 struct GxPerintah {
     GxJenis jenis;
     // GX_GAMBAR
+    bool tetap = false;                                // vertex dan indeksnya di kolam model (g_kolamGpu), bukan di GxFrame
     uint32_t pipa, indeks, jumlah, vertex, xf, tev;    // nomor pipeline frame; offset indeks; offset byte vertex/register
     int16_t gunting[4];                                // x, y, lebar, tinggi (piksel EFB)
     std::array<GxBind, 8> ikat;
@@ -64,3 +65,6 @@ struct GxFrame {
     void bersih() { vertex.clear(); reg.clear(); indeks.clear(); pipa.clear(); perintah.clear(); tekstur.clear(); }
 };
 bool gx_take_frame(GxFrame &out);
+// Kolam model yang tidak berubah: satu buffer GPU yang dipetakan ke CPU. Pengurai menulis langsung, perender hanya menunjuknya.
+extern uint8_t *g_kolamGpu;                            // dari gpu.cpp; null = tidak ada (semua model disalin tiap frame)
+constexpr uint32_t KOLAM_BAGI = 8, KOLAM_BAGIAN = 4u << 20, KOLAM_GPU = KOLAM_BAGI * KOLAM_BAGIAN;

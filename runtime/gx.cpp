@@ -28,6 +28,7 @@ extern "C" uint32_t svcSetThreadPriority(uint32_t handle, uint32_t priority);
 #endif
 
 uint64_t g_perf[PERF_N];
+uint8_t *g_kolamGpu;
 #ifndef __SWITCH__
 uint64_t g_simGeser, g_simBeku;    // simulasi dijeda: jam berhenti (perintah skrip "jeda")
 #endif

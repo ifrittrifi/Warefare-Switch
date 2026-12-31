@@ -6,6 +6,11 @@
 #include "host.h"
 #include "fiber.h"
 #include <setjmp.h>
+#include <pthread.h>
+#ifdef __SWITCH__
+extern "C" uint32_t svcSetThreadCoreMask(uint32_t handle, int32_t core, uint32_t mask);
+extern "C" uint32_t svcSetThreadPriority(uint32_t handle, uint32_t priority);
+#endif
 #include <unordered_map>
 #include <algorithm>
 #include <cstdio>

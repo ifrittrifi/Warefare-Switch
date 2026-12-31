@@ -435,7 +435,7 @@ uint32_t awal_vertex(uint32_t stride) {
     return uint32_t(n);
 }
 // Pastikan perintah terakhir cocok dengan keadaan sekarang dan masih muat `count` vertex; bila tidak, mulai yang baru.
-void siap_gambar(uint32_t bentuk, uint32_t count, const Plan &pl) {
+void siap_keadaan(uint32_t bentuk, uint32_t count, const Plan &pl) {
     static uint32_t bentuk_lalu, vfmt_lalu, stride_lalu;
     const bool muat = g_sambung && g_nvertex + count <= 65535 && pl.vfmt == vfmt_lalu && pl.stride == stride_lalu;
     if (muat && !ubah_xf && !ubah_bp && bentuk == bentuk_lalu) return;
@@ -513,6 +513,21 @@ template <class P> void tulis_indeks(uint16_t *o, uint32_t prim, uint32_t count,
     }
 }
 
+bool g_diKolam;                    // perintah terakhir menunjuk kolam model: gambar berikutnya tidak boleh disambung ke sana
+void perintah_baru(uint32_t stride) {   // keadaan sama dengan perintah terakhir, tetapi vertexnya di tempat lain
+    g_kini.vertex = awal_vertex(stride);
+    g_kini.indeks = uint32_t(g_build.indeks.size());
+    g_kini.jumlah = 0;
+    g_build.perintah.push_back(g_kini);
+    g_nvertex = 0;
+}
+void siap_gambar(uint32_t bentuk, uint32_t count, const Plan &pl) {
+    const size_t n = g_build.perintah.size();
+    siap_keadaan(bentuk, count, pl);
+    if (g_diKolam && g_build.perintah.size() == n) perintah_baru(pl.stride);
+    g_diKolam = false;
+}
+
 void draw(uint8_t op, const uint8_t *data, uint32_t count, uint32_t vsize) {
     const uint32_t prim = (op >> 3) & 7, bentuk = bentuk_prim(prim);
     if (!count || (bentuk == 0 && ((bpreg[0] >> 14 & 3) == 3 || count < 3))) return;
@@ -544,9 +559,37 @@ struct Simpanan {
     std::vector<uint8_t> unik;         // vertex mentah (indeks larik) tanpa kembaran, untuk mengisi ulang `vertex`
     std::vector<uint8_t> vertex;       // kosong = model yang digerakkan CPU: diisi ulang dari larik tiap digambar
     std::vector<uint16_t> indeks;
+    uint32_t kolam_v = 0, kolam_i = 0, kolam_sah = 0;  // letak di kolam model; kolam_sah = giliran bagiannya, 0 = tidak ada
 };
 // Model yang isinya 32 kali berturut-turut sama (jalan, gedung, senjata) cukup diperiksa tiap 4 frame, bergiliran
 bool tak_perlu_periksa(const Simpanan &s) { return s.tenang >= 32 && s.meleset == 0 && ((frame_no + s.nvertex) & 3) && !s.vertex.empty(); }
+// Kolam model (g_kolamGpu): vertex dan indeks model tetap ditaruh sekali, lalu hanya ditunjuk, bukan disalin dua kali tiap frame.
+// Diisi berurutan bagian demi bagian. Bagian berikutnya selalu sudah dikosongkan lebih dulu, dan baru diisi sesudah GPU pasti
+// selesai membacanya; model yang tadinya di sana disalin seperti biasa atau pindah ke bagian yang sedang diisi.
+struct { uint32_t kini, isi, giliran[KOLAM_BAGI], kosong_sejak[KOLAM_BAGI], nomor; } g_kolam;
+bool kolam_ada(const Simpanan &s) { return s.kolam_sah && g_kolam.giliran[s.kolam_v / KOLAM_BAGIAN] == s.kolam_sah; }
+bool kolam_taruh(Simpanan &s, uint32_t stride) {
+    if (!g_kolamGpu) return false;
+    auto &k = g_kolam;
+    if (!k.nomor) { k.nomor = 1; for (uint32_t &g : k.giliran) g = k.nomor++; }
+    const size_t nv = size_t(s.nvertex) * stride, ni = s.indeks.size() * 2;
+    if (nv + ni + stride > KOLAM_BAGIAN / 8) return false;
+    for (int kali = 0;; kali++) {
+        const uint32_t dasar = k.kini * KOLAM_BAGIAN, v = (dasar + k.isi + stride - 1) / stride * stride, i = uint32_t((v + nv + 3) & ~size_t(3));
+        if (i + ni <= dasar + KOLAM_BAGIAN) {
+            memcpy(g_kolamGpu + v, s.vertex.data(), nv);
+            memcpy(g_kolamGpu + i, s.indeks.data(), ni);
+            s.kolam_v = v; s.kolam_i = i; s.kolam_sah = k.giliran[k.kini];
+            k.isi = uint32_t(i + ni - dasar);
+            return true;
+        }
+        const uint32_t lanjut = (k.kini + 1) % KOLAM_BAGI, sesudah = (lanjut + 1) % KOLAM_BAGI;
+        if (kali || frame_no - k.kosong_sejak[lanjut] < 8) return false;
+        k.kini = lanjut; k.isi = 0;
+        k.giliran[sesudah] = k.nomor++;
+        k.kosong_sejak[sesudah] = frame_no;
+    }
+}
 std::unordered_map<uint64_t, Simpanan> g_simpanan;
 size_t g_simpanan_byte;
 uint32_t g_masa = 1;               // naik saat hasil periksa blok harus diulang
@@ -728,6 +771,7 @@ size_t deret(const uint8_t *p, size_t len) {
                 const uint64_t h = sidik_rentang(x.p, x.len);
                 if (h != x.sidik) { x.sidik = h; beda = true; }
             }
+            if (beda) s.kolam_sah = 0;
             s.meleset = beda ? s.meleset + 1 : 0;
             s.tenang = beda ? 0 : s.tenang + 1;
             if (s.meleset >= 3) s.vertex.clear();
@@ -740,6 +784,16 @@ size_t deret(const uint8_t *p, size_t len) {
     }
     st.draws += s.draws;
     st.vertices += s.asal;
+    if (s.tenang >= 8 && s.meleset == 0 && size_t(s.nvertex) * pl.stride >= 1024 && (kolam_ada(s) || kolam_taruh(s, pl.stride))) {
+        const size_t sebelum = g_build.perintah.size();
+        siap_keadaan(0, 0, pl);
+        if (g_build.perintah.size() == sebelum && g_build.perintah.back().jumlah) g_build.perintah.push_back(g_kini);
+        GxPerintah &q = g_build.perintah.back();
+        q.tetap = true;
+        q.vertex = s.kolam_v; q.indeks = s.kolam_i / 2; q.jumlah = uint32_t(s.indeks.size());
+        g_diKolam = true;
+        return s.len;
+    }
     siap_gambar(0, s.nvertex, pl);
     const uint32_t dasar = g_nvertex;
     const size_t av = g_build.vertex.size(), ai = g_build.indeks.size(), n = s.indeks.size();

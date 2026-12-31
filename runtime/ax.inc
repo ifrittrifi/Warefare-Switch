@@ -20,10 +20,15 @@ static void ax_voice(uint8_t *pb, int32_t *left, int32_t *right) {
     int32_t h[4];
     for (int i = 0; i < 4; i++) h[i] = ax_s16(pb + 172 + i * 2);
     bool run = true;
+    uint32_t halaman = ~0u;              // sampel dibaca berurutan: alamat diperiksa sekali per 4 KB, bukan per byte
+    const uint8_t *isi = nullptr;
     auto byte_at = [&](uint32_t phys) -> uint32_t {
-        const uint8_t *p = guest_ptr(0x80000000u | phys, 1);
-        if (!p) { run = false; return 0; }
-        return *p;
+        if (phys >> 12 != halaman) {
+            halaman = phys >> 12;
+            isi = guest_ptr(0x80000000u | (phys & ~4095u), 4096);
+        }
+        if (!isi) { run = false; return 0; }
+        return isi[phys & 4095];
     };
     auto next = [&]() -> int32_t {
         if (!run) return 0;
@@ -80,11 +85,9 @@ static bool ax_ready() { return MemoryInline::Read32Slow(kAXSiap) == 1; }   // A
 
 static uint32_t g_axFrames;
 
-static void ax_frame(CpuContext *c) {
-    const uint64_t t0 = host_us();
-    g_axFrames++;
-    ios_reply(c, kAXOutNewFrame, 0, 0);   // __AXOutNewFrame: callback game lalu sinkron VPB -> PB
-    const uint32_t base = MemoryInline::Read32Slow(kAXPB), count = MemoryInline::Read32Slow(kAXJumlahVoice);
+// Pencampuran berjalan di inti CPU lain, seperti DSP yang sejajar dengan CPU Wii. Game hanya menyentuh PB di dalam
+// __AXOutNewFrame, jadi cukup menunggu campuran sebelumnya selesai tepat sebelum fungsi itu dipanggil lagi.
+static void ax_campur(uint32_t base, uint32_t count) {
     int32_t left[96] = {}, right[96] = {};
     int active = 0;
     for (uint32_t i = 0; base && i < count && i < 96; i++) {
@@ -96,7 +99,55 @@ static void ax_frame(CpuContext *c) {
     int16_t out[192];
     for (int i = 0; i < 96; i++) { out[i * 2] = ax_clamp(left[i]); out[i * 2 + 1] = ax_clamp(right[i]); }
     host_audio(out, 96);
-    g_perf[PERF_AUDIO] += host_us() - t0;
+}
+static pthread_mutex_t g_axKunci = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_axAda = PTHREAD_COND_INITIALIZER, g_axBeres = PTHREAD_COND_INITIALIZER;
+static uint32_t g_axKerja[2];
+static bool g_axSibuk;
+static void *ax_pekerja(void *) {
+#ifdef __SWITCH__
+    // inti 0 (layar) paling longgar; satu campuran singkat, jadi boleh mendahului perekam gambar
+    svcSetThreadCoreMask(0xFFFF8000u, 0, 1u << 0);
+    svcSetThreadPriority(0xFFFF8000u, 0x2B);
+#endif
+    pthread_mutex_lock(&g_axKunci);
+    for (;;) {
+        while (!g_axSibuk) pthread_cond_wait(&g_axAda, &g_axKunci);
+        pthread_mutex_unlock(&g_axKunci);
+        ax_campur(g_axKerja[0], g_axKerja[1]);
+        pthread_mutex_lock(&g_axKunci);
+        g_axSibuk = false;
+        pthread_cond_signal(&g_axBeres);
+    }
+}
+static void ax_tunggu() {
+    pthread_mutex_lock(&g_axKunci);
+    while (g_axSibuk) pthread_cond_wait(&g_axBeres, &g_axKunci);
+    pthread_mutex_unlock(&g_axKunci);
+}
+static void ax_frame(CpuContext *c) {
+    const uint64_t t0 = host_us();
+    g_axFrames++;
+    ax_tunggu();
+    ios_reply(c, kAXOutNewFrame, 0, 0);   // __AXOutNewFrame: callback game lalu sinkron VPB -> PB
+    const uint32_t base = MemoryInline::Read32Slow(kAXPB), count = MemoryInline::Read32Slow(kAXJumlahVoice);
+    static int ada = [] {
+        pthread_attr_t at;
+        pthread_attr_init(&at);
+        pthread_attr_setstacksize(&at, 128u << 10);
+        pthread_t t;
+        const int r = pthread_create(&t, &at, ax_pekerja, nullptr);
+        pthread_attr_destroy(&at);
+        return r == 0;
+    }();
+    if (ada) {
+        pthread_mutex_lock(&g_axKunci);
+        g_axKerja[0] = base; g_axKerja[1] = count;
+        g_axSibuk = true;
+        pthread_cond_signal(&g_axAda);
+        pthread_mutex_unlock(&g_axKunci);
+    } else ax_campur(base, count);
+    g_perf[PERF_AUDIO] += host_us() - t0;   // hanya waktu yang membebani thread game
 }
 
 // Video Mobiclip tidak lewat AX: pemutarnya mengganti callback AI DMA dan menyodorkan penampungnya sendiri
@@ -147,10 +198,11 @@ static void video_suara(CpuContext *c) {
         if (sisa < 2200) lama = lama * 49 / 50;
         else if (sisa > 4200) lama = lama * 51 / 50;
         jatuh += lama;
+        ax_tunggu();
         ai_frame(c);
     }
 }
-static void suara_frame(CpuContext *c) { if (ai_video()) ai_frame(c); else ax_frame(c); }
+static void suara_frame(CpuContext *c) { if (ai_video()) { ax_tunggu(); ai_frame(c); } else ax_frame(c); }
 
 // frame AX = 3 ms; 5 detik lancar kira-kira 1667 frame
 static void ax_report() {
