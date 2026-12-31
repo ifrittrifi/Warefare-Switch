@@ -2,6 +2,7 @@
 """Pemeriksa hasil terjemahan: semua hook utuh dan semua fungsi di peta ikut diterjemahkan.
   periksa_terjemahan.py <folder functions>"""
 import os, re, sys
+sys.stdout.reconfigure(line_buffering=True)
 from collections import Counter
 akar = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 kait = set()
@@ -22,7 +23,10 @@ from periksa_pasangan import periksa
 KULIT, tertukar = ("806A5414", "806A5B9C", "806A6400", "806A6B10"), []
 for a in sorted(ada):
     isi = open(os.path.join(sys.argv[1], f"func_{a}.cpp")).read()
-    for b, p in periksa(isi)[:1]: tertukar.append(a); print(f"  pasangan tertukar: func_{a} baris {b}: {p}")
+    masalah = periksa(isi)
+    if masalah: tertukar.append(a)
+    for b, p in masalah[:20 if a in KULIT else 1]:
+        print(f"  pasangan tertukar: func_{a} baris {b}: {p}\n      " + isi.split("\n")[b - 1].strip()[:150])
     if a in KULIT:
         n = len(re.findall(r"^\s*f(\d+)\.d = PPC_PsToScalarInline\(f\1\.d\);", isi, re.M))
         if n: sys.exit(f"terjemahan salah: func_{a} membuang ps1 di {n} tempat (model manusia akan gepeng)")

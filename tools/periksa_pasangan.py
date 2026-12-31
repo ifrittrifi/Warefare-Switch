@@ -5,10 +5,11 @@ nilai yang disimpan sebagai pasangan tidak pernah dibaca sebagai angka tunggal, 
 import os, re, sys
 TULIS = re.compile(r"^\s*f(\d+)\.d = (.*);")
 PASANG = re.compile(r"^\s*PpcSetPairedFprInline\(f(\d+),")
+PANGGIL = re.compile(r"\bfunc_[0-9A-F]{8}(_statefree\w*)?\(|\bInvokeIndirect\w*\(")
 PAKAI = re.compile(r"(PPC_PsFromScalarInline|PPC_PsToScalarInline|PpcPsToM128Inline)\(f(\d+)\.d\)")
 LABEL, GOTO = re.compile(r"^(loc_\w+):"), re.compile(r"\bgoto (loc_\w+);")
 
-def gabung(a, b):   # keadaan per register: himpunan bit 1 = tunggal, 2 = pasangan
+def gabung(a, b):   # keadaan per register: himpunan bit 1 = tunggal, 2 = pasangan; 0 = tidak berarti
     return tuple(x | y for x, y in zip(a, b))
 
 def periksa(teks):
@@ -42,6 +43,9 @@ def periksa(teks):
                     st[int(m[1])] = st[int(c[1])] if c else 2 if e.startswith(("PPC_PsFromScalarInline(", "PpcM128ToPsInline(")) else 1
                 m = PASANG.match(l)
                 if m: st[int(m[1])] = 2
+                elif PANGGIL.search(l):
+                    # f0-f13 tidak dipertahankan fungsi yang dipanggil (aturan PowerPC): isinya tidak berarti sampai diisi ulang
+                    st[:14] = [0] * 14
                 elif "PpcRestoreStackFprsInline(" in l:
                     for r in re.findall(r"\bf(\d+)\.d", l): st[int(r)] = 1
                 m = GOTO.search(l)
