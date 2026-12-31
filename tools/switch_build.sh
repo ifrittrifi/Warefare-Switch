@@ -66,9 +66,17 @@ link)
     grep -qx "$a" "$O/funcs.txt" || { echo "hook menunjuk fungsi yang tidak ada: $a"; exit 1; }
     WRAP="$WRAP -Wl,--wrap=func_$a"
   done
+  # fungsi yang paling sering dijalankan (tools/urutan_panas.txt, dari profil simulasi) diletakkan berdampingan di awal: cache kode
+  # dan TLB CPU Switch kecil, sedangkan kode game tersebar di puluhan MB
+  rm -rf "$O/panas"; mkdir -p "$O/panas"
+  "$AR" t "$LIB" | sort > "$O/isi_lib.txt"
+  sed 's/.*/func_&.o/' "$MINE/tools/urutan_panas.txt" | grep -Fxf "$O/isi_lib.txt" > "$O/panas.txt" || true
+  (cd "$O/panas" && xargs -r "$AR" x "$LIB") < "$O/panas.txt"
+  PANAS=$(sed "s|^|$O/panas/|" "$O/panas.txt")
+  echo "fungsi panas didekatkan: $(wc -l < "$O/panas.txt")"
   CHAIN="$MESA_SDK/lib/libvulkan.a $DEVKITPRO/portlibs/switch/lib/libexpat.a $MESA_SDK/lib/libzstd.a $DEVKITPRO/portlibs/switch/lib/libz.a $DEVKITPRO/libnx/lib/libnx.a"
   $GXX -specs=$DEVKITPRO/libnx/switch.specs $ARCH -pthread -Wl,-z,notext -Wl,-u,vkGetInstanceProcAddr $WRAP \
-    "$O"/*.o "$LIB" $CHAIN $CHAIN -lstdc++ -lm -o "$OUT/Warefare-Switch.elf"
+    $PANAS "$O"/*.o "$LIB" $CHAIN $CHAIN -lstdc++ -lm -o "$OUT/Warefare-Switch.elf"
   "$DEVKITPRO/tools/bin/nacptool" --create "Call of Duty: Modern Warfare 3" ifrittrifi 0.0.1 "$OUT/Warefare-Switch.nacp"
   if [ -f "$MINE/runtime/shader_awal.bin" ]; then cp "$MINE/runtime/shader_awal.bin" "$OUT/romfs/"; fi   # shader yang sudah dikenal
   ICON="$MINE/icon.jpg"; [ -f "$ICON" ] || ICON="$DEVKITPRO/libnx/default_icon.jpg"   # JPEG 256x256

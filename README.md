@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: di simulasi PC, kode hasil WiiCompiled (jenis yang sama dengan isi NRO) berjalan dari New Game sampai bermain di misi pertama ("Black Tuesday"), dengan dan tanpa save. Di Switch: NRO f61ac5e menampilkan pembuka 60 fps, menu dan video 30 fps, lalu berhenti saat misi mulai; penyebabnya (`longjmp` mesin skrip) sudah diperbaiki, menunggu diuji di Switch.
+Status: di Switch (build 883b9e9) misi pertama "Black Tuesday" berjalan lebih dari 5 menit tanpa berhenti pada 15-18 fps, tetapi model manusia dan tangan pemain tidak terlihat. Keduanya sudah diperbaiki di simulasi (model tampil; game tidak lagi menunggu pengurai gambar dan perpindahan thread tidak lewat kernel); menunggu diuji di Switch.
 
 | Berkas | Guna |
 |---|---|
@@ -57,6 +57,15 @@ video ditandai selesai seperti habis sendiri, jadi game memakai jalurnya sendiri
 Diukur di menu, video, dan misi pertama: semua fitur GX yang dipakai game sudah ditiru (kabut, cahaya, bayangan, blur, campuran, film, anisotropi).
 Fitur yang belum ditiru dicatat di log sebagai `[gx] efek belum ditiru: ...` bila misi lain memakainya. Sengaja tidak ditiru: penghalus vertikal
 untuk TV (filter salinan layar). Suara: game tidak memakai filter low-pass; gema hanya dipakai menu HOME. Getar dimatikan atas permintaan.
+
+## Kinerja
+
+- Pengurai GX bekerja sejajar dengan game: penungguan GPU di ujung frame dipindah ke awal penggambaran berikutnya (`gx_tunda_selesai`, `runtime/hooks.inc`).
+- Thread game berpindah di ruang pengguna (`runtime/fiber.cpp`), bukan lewat kernel.
+- Model yang isinya tetap diperiksa tiap 4 frame (`tak_perlu_periksa`, `runtime/gx_draw.inc`).
+- `runtime/shader_awal.bin`: susunan shader misi pertama, disiapkan di awal agar tidak tersendat saat bermain.
+- `tools/urutan_panas.txt`: fungsi yang paling sering jalan diletakkan berdampingan saat link.
+- Rincian per fungsi di Switch: `profil = true` di `config.ini`.
 
 ## Cheat
 
