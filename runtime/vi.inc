@@ -47,7 +47,8 @@ static void layani(CpuContext *c, bool tidur) {
     if (now < g_retraceNanti) {
         if (need_audio) { suara_frame(c); return; }
         if (!tidur) return;
-        const uint64_t until = std::min<uint64_t>(g_retraceNanti, now + (gx_selesai_belum() ? 250 : 2000));
+        const uint64_t until = std::min<uint64_t>(g_retraceNanti, now + alarm_jeda(c, gx_selesai_belum() ? 250 : 2000));
+        if (until <= now) return;
         usleep(until - now);
         g_perf[PERF_WAIT] += until - now;
         if (until != g_retraceNanti) return;

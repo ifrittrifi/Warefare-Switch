@@ -43,3 +43,21 @@ static void alarm_tick(CpuContext *c) {
         ios_reply(c, handler, a, konteks);
     }
 }
+// Berapa mikrodetik lagi alarm terdekat berbunyi (paling banyak `batas`), supaya tidur 1 mikrodetik tidak molor menjadi 2 ms
+static uint32_t alarm_jeda(CpuContext *c, uint32_t batas) {
+    auto rd = [](uint32_t a) { return MemoryInline::Read32Slow(a); };
+    const TranslatedFunctionInfo *waktu = TranslatedFunctionRegistry::FindByAddressPtr(kGetTime);
+    uint32_t a = waktu ? rd(kAlarmQueue) : 0;
+    while (a) {
+        const uint32_t h = rd(a);
+        if (h < kAwalSdk || h >= kAkhirSdk || h == kSleepAlarmHandler) break;
+        a = rd(a + 20);
+    }
+    if (!a) return batas;
+    const CpuContext saved = *c;
+    waktu->rawCpuInvoker(c);
+    const int64_t now = static_cast<int64_t>(static_cast<uint64_t>(c->gpr[3]) << 32 | c->gpr[4]);
+    *c = saved;
+    const int64_t sisa = static_cast<int64_t>(static_cast<uint64_t>(rd(a + 8)) << 32 | rd(a + 12)) - now;   // 60,75 tik per mikrodetik
+    return sisa <= 0 ? 0 : static_cast<uint32_t>(std::min<int64_t>(sisa / 60 + 1, batas));
+}

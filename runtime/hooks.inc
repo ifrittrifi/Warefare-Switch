@@ -122,3 +122,31 @@ SKIP(800AE090, "OSVReport", pesan_game(c, "OSVReport"))
 SKIP(800AA480, "PPCHalt", (host_log("[galat] PPCHalt lr=0x%08X", c->lr), thread_report(c->gpr[1]), host_guest_halt()))
 // assert milik pemuat: (teks, berkas, baris)
 SKIP(8000DE2C, "assert_pemuat", (host_log("[galat] assert \"%s\" %s:%u lr=0x%08X", guest_str(c->gpr[3]).c_str(), guest_str(c->gpr[4]).c_str(), c->gpr[5], c->lr), thread_report(c->gpr[1]), host_guest_halt()))
+
+// Pengurai gambar bekerja sejajar dengan game. Aslinya, sesudah mengirim semua perintah gambar di ujung frame, game diam menunggu
+// GPU selesai (806898CC -> 8069F3D8); di sini berarti menunggu pengurai 13-25 ms tiap frame. Selama bermain penungguan itu dipindah
+// ke awal penggambaran frame berikutnya (803DAF60, SCR_UpdateScreen): sebelum titik itu game hanya mengerjakan logika dan tidak
+// menulis data yang dibaca pengurai (diukur: penulisan pertama selalu di dalam fungsi tersebut).
+extern "C" void func_8069DDCC(CpuContext *);   // catatan GPU selesai sampai tanda ini
+static uint64_t g_tundaNomor;   // 0 = tidak ada frame yang belum ditunggu
+static void gx_tunda_selesai(CpuContext *c) {
+    if (!g_tundaNomor) return;
+    while (!gx_tunggu(g_tundaNomor, 1000)) sela(c);
+    g_tundaNomor = 0;
+    const uint32_t tanda = gx_token() & 0xFFFF;   // catatan frame yang selesai: penampung vertex yang boleh dipakai lagi
+    if ((tanda & 0xFF00) != 0xDE00 && (tanda & 0xFF00) != 0xDF00) return;
+    const CpuContext lama = *c;
+    c->gpr[3] = tanda;
+    func_8069DDCC(c);
+    *c = lama;
+}
+ASLI(8069F3D8)
+SKIP(8069F3D8, "R_WaitGPU", ([](CpuContext *x) {
+    gx_tunda_selesai(x);
+    if (x->lr != 0x80689B00 || MemoryInline::Read32Slow(0x8074E3BC) != 6) { __real_func_8069F3D8(x); return; }   // hanya di misi
+    g_tundaNomor = gx_kirim();
+    MemoryInline::Write8Slow(0x80946614, 1);
+    x->gpr[3] = 0;   // tidak kehabisan waktu
+}(c)))
+ASLI(803DAF60)
+SKIP(803DAF60, "SCR_UpdateScreen", (gx_tunda_selesai(c), __real_func_803DAF60(c)))

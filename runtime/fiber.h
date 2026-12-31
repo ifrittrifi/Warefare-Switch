@@ -1,4 +1,4 @@
-// Thread host yang berjalan bergantian (hanya satu aktif), untuk menampung thread game.
+// Thread game yang berjalan bergantian di satu thread host.
 #pragma once
 #ifdef __cplusplus
 extern "C" {
