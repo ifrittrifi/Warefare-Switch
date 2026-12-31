@@ -67,6 +67,11 @@ untuk TV (filter salinan layar). Suara: game tidak memakai filter low-pass; gema
 - `tools/urutan_panas.txt`: fungsi yang paling sering jalan diletakkan berdampingan saat link.
 - Rincian per fungsi di Switch: `profil = true` di `config.ini`.
 
+## Pengaturan
+
+`config.ini` bagian `[video]`: `resolution` (0-3) dan `kilau_senjata`. `kilau_senjata = true` (bawaan) membuat bagian logam senjata tetap mengkilat di
+tempat teduh; `false` = seperti versi Wii, hanya mengkilat saat kena matahari. Berkas dari versi lama dilengkapi otomatis. Kode: `pasang_kilau` di `runtime/gx_draw.inc`.
+
 ## Cheat
 
 `config.ini` bagian `[cheat]`: `unlimited_ammo = true` menjaga cadangan peluru dan granat tetap penuh; magasin tetap habis dan harus reload.

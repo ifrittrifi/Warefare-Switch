@@ -55,6 +55,29 @@ uint32_t taruh(const void *p, size_t n, Lalu &l) {
 }
 void warna4(float *o, uint32_t v) { for (int i = 0; i < 4; i++) o[i] = float(v >> (24 - 8 * i) & 255) / 255.0f; }
 
+// Kilau senjata di tempat teduh (config: kilau_senjata). Game hanya memberi senjata cahaya kilau (kanal 1, lampu 3) saat kena matahari;
+// di tempat teduh bahannya digambar tekstur x cahaya sekitar saja. Bila setelan menyala, cahaya kilau yang sama bentuknya ditambahkan dengan
+// warna cahaya sekitar dan arah matahari terakhir.
+bool g_kilau;
+float g_surya[3] = {-0.27f, 0.80f, 0.53f};          // arah matahari di ruang kamera, dari lampu 0 yang terakhir dikirim game (jaraknya 10000)
+void pasang_kilau(BlokXf &x) {
+    auto &l = x.lampu[3];
+    float h[3] = {g_surya[0], g_surya[1], g_surya[2] + 1}, n = 1e-6f;
+    for (float v : h) n += v * v;
+    n = 1 / sqrtf(n);
+    for (int i = 0; i < 3; i++) { l.pos[i] = g_surya[i] * 1e6f; l.dir[i] = h[i] * n; l.warna[i] = std::min(1.0f, x.amb[0][i] * 1.2f); }
+    l.warna[3] = 1;
+    l.cosatt[0] = l.cosatt[1] = 0; l.cosatt[2] = 1;
+    l.distatt[0] = 4; l.distatt[1] = 0; l.distatt[2] = -3;
+    for (int i = 0; i < 4; i++) { x.mat[1][i] = 1; x.amb[1][i] = 0; }
+}
+uint32_t taruh_xf(const BlokXf &b) {
+    if (!g_kilau) return taruh(&b, sizeof b, g_xf_lalu);
+    static BlokXf x;
+    x = b;
+    pasang_kilau(x);
+    return taruh(&x, sizeof x, g_xf_lalu);
+}
 uint32_t blok_xf() {
     static BlokXf b;
     const uint32_t k = kotor_xf;
@@ -70,7 +93,11 @@ uint32_t blok_xf() {
         memcpy(b.lampu[i].pos, &xf[at + 10], 12);
         memcpy(b.lampu[i].dir, &xf[at + 13], 12);
     }
-    if (!(k >> 31)) return taruh(&b, sizeof b, g_xf_lalu);
+    if (k & 0x40) {
+        const float *q = b.lampu[0].pos, j = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        if (j > 9000 && j < 11000) for (int i = 0; i < 3; i++) g_surya[i] = q[i] / j;
+    }
+    if (!(k >> 31)) return taruh_xf(b);
     for (int i = 0; i < 2; i++) { warna4(b.amb[i], xf[0x100A + i]); warna4(b.mat[i], xf[0x100C + i]); }
     for (int i = 0; i < 4; i++) b.proj[i] = xff(0x1020 + i);
     b.projz[0] = xff(0x1024); b.projz[1] = xff(0x1025); b.projz[2] = float(xf[0x1026] & 1);
@@ -78,7 +105,7 @@ uint32_t blok_xf() {
     b.vp[0] = xff(0x101A); b.vp[1] = xff(0x101B); b.vp[2] = xff(0x101D) - ox; b.vp[3] = xff(0x101E) - oy;
     b.vpz[0] = xff(0x101C) / 16777216.0f; b.vpz[1] = xff(0x101F) / 16777216.0f; b.vpz[2] = GX_WIDTH; b.vpz[3] = GX_HEIGHT;
     b.mtx[0] = xf[0x1018]; b.mtx[1] = xf[0x1019];
-    return taruh(&b, sizeof b, g_xf_lalu);
+    return taruh_xf(b);
 }
 float float20(uint32_t v) {        // bilangan 20 bit register kabut
     const uint32_t bits = ((v >> 19) & 1) << 31 | ((v >> 11) & 255) << 23 | (v & 0x7FF) << 12;
@@ -331,6 +358,13 @@ bool post_identitas(uint32_t ntex) {
     }
     return true;
 }
+// Bahan logam senjata tanpa matahari: di rentang kedalaman senjata, satu kanal cahaya tanpa lampu, dua tahap (tekstur, lalu x cahaya).
+// Tangan dan sarung tangan memakai satu tahap, jadi tidak ikut mengkilat.
+bool perlu_kilau(uint32_t vfmt) {
+    return (vfmt & 1) && (xf[0x1009] & 3) == 1 && xff(0x101C) < 0.02f * 16777216.0f && (xf[0x100E] & 0x783E) == 2
+        && (bpreg[0] >> 10 & 15) == 1 && !(bpreg[0] >> 16 & 7) && (bpreg[0xC0] & 0xFFFF) == 0xFFF8 && (bpreg[0xC2] & 0xFFFF) == 0xF0AF
+        && !(bpreg[0x41] & 1) && config().kilau;
+}
 void susun_pipa(GxPipe &p, uint32_t vfmt, uint32_t stride) {
     memset(&p, 0, sizeof p);
     const uint32_t gm = bpreg[0], nkanal = std::min(xf[0x1009] & 3, 2u), ntex = std::min(xf[0x103F] & 15, 8u);
@@ -363,6 +397,18 @@ void susun_pipa(GxPipe &p, uint32_t vfmt, uint32_t stride) {
     if (const uint32_t fs = bpreg[0xF1] >> 21 & 7) spek_f(p, 118) = fs | (bpreg[0xF1] >> 20 & 1) << 3;
     // tekstur kedalaman (GXSetZTexture): bit 4-5 operasi, 6-7 jenis, 8-31 bias
     if (const uint32_t zt = bpreg[0xF5] & 15; zt >> 2 & 3) spek_f(p, 118) |= (zt >> 2 & 3) << 4 | (zt & 3) << 6 | (bpreg[0xF4] & 0xFFFFFF) << 8;
+    if (g_kilau) {                                 // tahap 2: c2 = 4 x tekstur x kilau; tahap 3: hasil + c2
+        p.spek[4] = 2;
+        p.spek[1] = 0x222;
+        spek_f(p, 32) = 4;
+        const uint32_t alfa = 7 << 13 | 7 << 10 | 7 << 7 | 1 << 19 | (bpreg[0xC1] & 15);      // alfa diteruskan apa adanya
+        spek_f(p, 35) = 3u << 22 | 2 << 20 | 1 << 19 | 0xF8AF;
+        spek_f(p, 36) = 1 << 19 | 0x6FF0;
+        spek_f(p, 51) = alfa | 3u << 22;
+        spek_f(p, 52) = alfa;
+        spek_f(p, 67) = (spek_f(p, 65) & 0x7F) | 1 << 7;
+        spek_f(p, 68) = 7 << 7;
+    }
     p.vfmt = vfmt;
     p.stride = stride;
     const uint32_t cm = bpreg[0x41];
@@ -481,7 +527,8 @@ void siap_keadaan(uint32_t bentuk, uint32_t count, const Plan &pl) {
     static GxPerintah lama;
     if (muat) lama = g_kini;
     const bool baru = g_build.perintah.empty() || !g_sambung;
-    if (baru || ubah_xf) g_xf_at = blok_xf();
+    const bool kilau = perlu_kilau(pl.vfmt);
+    if (baru || ubah_xf || kilau != g_kilau) { g_kilau = kilau; g_xf_at = blok_xf(); }
     if (baru || ubah_bp) g_tev_at = blok_tev();
     susun_pipa(p, pl.vfmt, pl.stride);
     p.bentuk = bentuk | (bentuk == 0 ? (bpreg[0] >> 14 & 3) << 4 : 0);

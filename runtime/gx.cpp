@@ -1,5 +1,6 @@
 // Grafis: mengurai aliran perintah GX (FIFO) milik game menjadi daftar perintah per frame (gx_draw.inc, gx_tex.inc),
 // yang digambar GPU lewat gpu.cpp.
+#include "config.h"
 #include "host.h"
 #include "shader_gx.h"
 #include <map>
