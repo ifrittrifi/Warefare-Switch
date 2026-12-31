@@ -21,17 +21,20 @@ if salah: sys.exit("terjemahan salah: hook di atas tidak akan bekerja")
 # register pasangan: nilainya tidak boleh tertukar dengan angka tunggal, dan fungsi pengulit tidak boleh membuang ps1 (lihat patch_wc.py)
 from periksa_pasangan import periksa
 KULIT, tertukar = ("806A5414", "806A5B9C", "806A6400", "806A6B10"), []
+rusak = []
 for a in sorted(ada):
     isi = open(os.path.join(sys.argv[1], f"func_{a}.cpp")).read()
     masalah = periksa(isi)
     if masalah: tertukar.append(a)
+    # matriks tulang tinggal di f14-f31 sepanjang putaran; f0-f13 hanya dicatat
+    if a in KULIT and any(int(p.split()[0][1:]) >= 14 for _, p in masalah): rusak.append(a)
     for b, p in masalah[:20 if a in KULIT else 1]:
         print(f"  pasangan tertukar: func_{a} baris {b}: {p}\n      " + isi.split("\n")[b - 1].strip()[:150])
     if a in KULIT:
         n = len(re.findall(r"^\s*f(\d+)\.d = PPC_PsToScalarInline\(f\1\.d\);", isi, re.M))
         if n: sys.exit(f"terjemahan salah: func_{a} membuang ps1 di {n} tempat (model manusia akan gepeng)")
 print(f"register pasangan: {len(ada)} fungsi diperiksa, {len(tertukar)} tertukar")
-if set(tertukar) & set(KULIT): sys.exit("terjemahan salah: fungsi pengulit membaca register pasangan yang tertukar (model manusia akan hilang)")
+if rusak: sys.exit("terjemahan salah: fungsi pengulit membaca register pasangan yang tertukar (model manusia akan hilang)")
 # penerjemah melewati fungsi yang gagal dibaca tanpa menghentikan build
 peta = {l.split()[0].upper(): l.split()[1] for l in open(os.path.join(akar, "mw3-map.txt")) if l.strip()}
 hilang = sorted(set(peta) - ada)

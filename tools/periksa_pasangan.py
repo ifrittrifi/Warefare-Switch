@@ -5,7 +5,7 @@ nilai yang disimpan sebagai pasangan tidak pernah dibaca sebagai angka tunggal, 
 import os, re, sys
 TULIS = re.compile(r"^\s*f(\d+)\.d = (.*);")
 PASANG = re.compile(r"^\s*PpcSetPairedFprInline\(f(\d+),")
-PANGGIL = re.compile(r"\bfunc_[0-9A-F]{8}(_statefree\w*)?\(|\bInvokeIndirect\w*\(")
+PANGGIL = re.compile(r"\bfunc_[0-9A-F]{8}(_statefree\w*)?\(|\bInvoke(Direct|Indirect)\w*(<[^>]*>)?\(")   # sebelum dan sesudah susun_panggilan.py
 PAKAI = re.compile(r"(PPC_PsFromScalarInline|PPC_PsToScalarInline|PpcPsToM128Inline)\(f(\d+)\.d\)")
 LABEL, GOTO = re.compile(r"^(loc_\w+):"), re.compile(r"\bgoto (loc_\w+);")
 
