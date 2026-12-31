@@ -58,9 +58,9 @@ SKIP(800CA4F0, "DVDOpen", ([](CpuContext *x) { const std::string n = guest_str(x
 SKIP(800CA760, "DVDReadAsyncPrio", dvd_read_async(c))
 SKIP(800CA850, "DVDReadPrio", c->gpr[3] = dvd_read(c->gpr[3], c->gpr[4], c->gpr[5], c->gpr[6]))
 // sibuk selama ada bacaan yang callback-nya belum diantar: Bink memakai ini supaya tidak meminta bagian yang sama dua kali
-SKIP(800CEE40, "DVDGetDriveStatus", (sela(c), c->gpr[3] = g_dvdDone.empty() ? 0 : 1))
-SKIP(800CF2B0, "DVDCancel", ([](CpuContext *x) { while (dvd_deliver(x)) {} x->gpr[3] = 0; }(c)))
-SKIP(800CEF40, "DVDCancelAsync", ([](CpuContext *x) { while (dvd_deliver(x)) {} ios_reply(x, x->gpr[4], 0, x->gpr[3]); x->gpr[3] = 1; }(c)))
+SKIP(800CEE40, "DVDGetDriveStatus", (sela(c), c->gpr[3] = dvd_antre() ? 1 : 0))
+SKIP(800CF2B0, "DVDCancel", ([](CpuContext *x) { dvd_habiskan(x); x->gpr[3] = 0; }(c)))
+SKIP(800CEF40, "DVDCancelAsync", ([](CpuContext *x) { dvd_habiskan(x); ios_reply(x, x->gpr[4], 0, x->gpr[3]); x->gpr[3] = 1; }(c)))
 // grafis. Token (GXSetDrawSync) ditulis kode game langsung ke FIFO, jadi ditangani pengurai (gxsync.inc).
 TRACE(800C2520, "GXInit")
 ASLI(800C63E0)
@@ -149,3 +149,6 @@ SKIP(8069F3D8, "R_WaitGPU", ([](CpuContext *x) {
     MemoryInline::Write8Slow(0x80946614, 1);
     x->gpr[3] = 0;   // tidak kehabisan waktu
 }(c)))
+// pemecah kendala fisika: rumus yang sama langsung di register vektor (fisika.inc)
+ASLI(804F6B78)
+extern "C" void __wrap_func_804F6B78(CpuContext *c) { fisika(c, __real_func_804F6B78, 0x806B44A0); }

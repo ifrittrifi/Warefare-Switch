@@ -44,9 +44,8 @@ extern "C" int guest_load_fst(const char *fstPath, const char *gameDir) {
 }
 
 // baca `len` byte dari file yang diwakili DVDFileInfo ke memori guest
-static uint32_t dvd_read(uint32_t info, uint32_t dst, uint32_t len, uint32_t offset) {
-    const uint32_t start = MemoryInline::Read32Slow(info + 0x30);
-    MemoryInline::Write32Slow(info + 0x0C, 0);      // state = selesai
+static pthread_mutex_t g_dvdBaca = PTHREAD_MUTEX_INITIALIZER;   // satu pembacaan pada satu saat
+static uint32_t dvd_baca(uint32_t start, uint32_t dst, uint32_t len, uint32_t offset) {
     for (const DiscFile &e : g_disc) {
         if (e.start != start) continue;
 #ifndef __SWITCH__
@@ -84,27 +83,88 @@ static uint32_t dvd_read(uint32_t info, uint32_t dst, uint32_t len, uint32_t off
     host_log("[dvd] tidak ada file dengan awal 0x%08X", start);
     return 0xFFFFFFFFu;
 }
-// Di Wii, callback pembacaan datang lewat interupsi, belakangan. Di sini selalu diantrekan, lalu diantar saat game
-// menganggur atau disela (vi.inc): pemutar berkas EA mencatat nilai balik DVDReadAsyncPrio sesudah memanggilnya.
+static uint32_t dvd_read(uint32_t info, uint32_t dst, uint32_t len, uint32_t offset) {
+    MemoryInline::Write32Slow(info + 0x0C, 0);      // state = selesai
+    const uint32_t start = MemoryInline::Read32Slow(info + 0x30);
+    pthread_mutex_lock(&g_dvdBaca);
+    const uint32_t r = dvd_baca(start, dst, len, offset);
+    pthread_mutex_unlock(&g_dvdBaca);
+    return r;
+}
+// Pembacaan async dikerjakan thread sendiri supaya game tidak berhenti menunggu kartu SD (musik dan suara dibaca terus selama bermain).
+// Di Wii, callback pembacaan datang lewat interupsi, belakangan. Di sini diantar saat game menganggur atau disela (vi.inc).
 namespace {
+struct DvdKerja { uint32_t cb, info, start, dst, len, offset; };
 struct DvdDone { uint32_t cb, result, info; };
+std::deque<DvdKerja> g_dvdKerja;   // termasuk yang sedang dibaca
 std::deque<DvdDone> g_dvdDone;
+pthread_mutex_t g_dvdKunci = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t g_dvdAda = PTHREAD_COND_INITIALIZER, g_dvdBeres = PTHREAD_COND_INITIALIZER;
+}
+static int g_dvdSisa;   // belum dibaca + belum diantar; dibaca tanpa kunci di jalur sela
+static bool dvd_antre() { return __atomic_load_n(&g_dvdSisa, __ATOMIC_ACQUIRE) != 0; }
+static void dvd_satu() {   // kerjakan kepala antrean; g_dvdKunci dipegang pemanggil
+    const DvdKerja k = g_dvdKerja.front();
+    pthread_mutex_unlock(&g_dvdKunci);
+    pthread_mutex_lock(&g_dvdBaca);
+    const uint32_t r = dvd_baca(k.start, k.dst, k.len, k.offset);
+    pthread_mutex_unlock(&g_dvdBaca);
+    pthread_mutex_lock(&g_dvdKunci);
+    g_dvdKerja.pop_front();
+    g_dvdDone.push_back({k.cb, r, k.info});
+    pthread_cond_signal(&g_dvdBeres);
+}
+static void *dvd_pekerja(void *) {
+    pasang_dasar();
+#ifdef __SWITCH__
+    svcSetThreadCoreMask(0xFFFF8000u, 0, 1u << 0);   // hampir selalu hanya menunggu kartu SD
+    svcSetThreadPriority(0xFFFF8000u, 0x2D);
+#endif
+    pthread_mutex_lock(&g_dvdKunci);
+    for (;;) {
+        while (g_dvdKerja.empty()) pthread_cond_wait(&g_dvdAda, &g_dvdKunci);
+        dvd_satu();
+    }
 }
 static bool dvd_deliver(CpuContext *c) {
     static bool delivering;   // callback tidak saling menyela, seperti interupsi
-    if (delivering || g_dvdDone.empty()) return false;
+    if (delivering || !dvd_antre()) return false;
+    pthread_mutex_lock(&g_dvdKunci);
+    const bool ada = !g_dvdDone.empty();
+    DvdDone d{};
+    if (ada) { d = g_dvdDone.front(); g_dvdDone.pop_front(); __atomic_sub_fetch(&g_dvdSisa, 1, __ATOMIC_ACQ_REL); }
+    pthread_mutex_unlock(&g_dvdKunci);
+    if (!ada) return false;
     delivering = true;
-    const DvdDone d = g_dvdDone.front();
-    g_dvdDone.pop_front();
     MemoryInline::Write32Slow(d.info + 0x0C, 0);    // state = selesai
     ios_reply(c, d.cb, d.result, d.info);
     delivering = false;
     return true;
 }
+static void dvd_habiskan(CpuContext *c) {   // batal: tunggu yang sedang dibaca, lalu antar semuanya
+    pthread_mutex_lock(&g_dvdKunci);
+    while (!g_dvdKerja.empty()) pthread_cond_wait(&g_dvdBeres, &g_dvdKunci);
+    pthread_mutex_unlock(&g_dvdKunci);
+    while (dvd_deliver(c)) {}
+}
 static void dvd_read_async(CpuContext *c) {
-    const uint32_t info = c->gpr[3], cb = c->gpr[7];
-    const uint32_t result = dvd_read(info, c->gpr[4], c->gpr[5], c->gpr[6]);
+    static const bool ada = [] {
+        pthread_attr_t at;
+        pthread_attr_init(&at);
+        pthread_attr_setstacksize(&at, 128u << 10);
+        pthread_t t;
+        const int r = pthread_create(&t, &at, dvd_pekerja, nullptr);
+        pthread_attr_destroy(&at);
+        return r == 0;
+    }();
+    const uint32_t info = c->gpr[3];
+    const DvdKerja k{c->gpr[7], info, MemoryInline::Read32Slow(info + 0x30), c->gpr[4], c->gpr[5], c->gpr[6]};
     MemoryInline::Write32Slow(info + 0x0C, 1);      // state = sibuk sampai callback diantar
-    g_dvdDone.push_back({cb, result, info});
+    pthread_mutex_lock(&g_dvdKunci);
+    __atomic_add_fetch(&g_dvdSisa, 1, __ATOMIC_ACQ_REL);
+    g_dvdKerja.push_back(k);
+    if (ada) pthread_cond_signal(&g_dvdAda);
+    else dvd_satu();
+    pthread_mutex_unlock(&g_dvdKunci);
     c->gpr[3] = 1;
 }

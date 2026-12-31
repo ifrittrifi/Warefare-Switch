@@ -42,12 +42,15 @@ static void layani(CpuContext *c, bool tidur) {
     const uint64_t now = host_us();
     // suara mengikuti pemutarnya: frame AX dibuat selama cadangan belum 100 ms (200 ms selagi memuat berkas). Satu panggilan
     // hanya satu frame, agar thread suara yang dibangunkan sempat bekerja sebelum frame berikutnya
-    const bool need_audio = ax_ready() && host_audio_level() < (now < g_muatSampai ? 6400 : 3200);
+    const int cadangan = host_audio_level();
+    // selagi pencampur masih mengerjakan frame sebelumnya, game terus jalan dan frame berikutnya dibuat pada kesempatan berikutnya,
+    // kecuali game memang menganggur atau cadangannya menipis
+    const bool need_audio = ax_ready() && cadangan < (now < g_muatSampai ? 6400 : 3200) && (tidur || cadangan < 1600 || !ax_sibuk());
     if (!g_retraceNanti) g_retraceNanti = now;
     if (now < g_retraceNanti) {
         if (need_audio) { suara_frame(c); return; }
         if (!tidur) return;
-        const uint64_t until = std::min<uint64_t>(g_retraceNanti, now + alarm_jeda(c, gx_selesai_belum() ? 250 : 2000));
+        const uint64_t until = std::min<uint64_t>(g_retraceNanti, now + alarm_jeda(c, gx_selesai_belum() || dvd_antre() ? 250 : 2000));
         if (until <= now) return;
         usleep(until - now);
         g_perf[PERF_WAIT] += until - now;

@@ -193,6 +193,67 @@ sub(psq, r"    const uint64_t quieted = PpcStorePairPsqFloatBitsPackedInline\(Pp
 # pasangan float di luar RAM (locked cache, FIFO): langsung satu akses 64 bit, tidak lewat pemilihan format
 sub(psq, r"    PPC_PsqStGeneric<W, 0u>\(gqr, addr, value\);", """    if constexpr (W == 0u) MemoryInline::Write64Slow(addr, PpcBitCastToU64Inline(value));   // ps0 di separuh atas
     else PPC_PsqStGeneric<W, 0u>(gqr, addr, value);""")
+# Format terkuantisasi yang dipakai pengulit model (806A6400): bobot u8/128 (GQR6) dan normal s8/64 (GQR7). Bawaannya memanggil
+# pemilih format generik untuk tiap pasang nilai, ratusan ribu kali per detik.
+sub(psq, r"(?=// Keep the full dispatch out of the common GQR0 float path\.\n)", r"""
+template <uint32_t W, bool Tanda, uint32_t Geser>
+MKW_PPC_FORCE_INLINE double mw3_muat8(uint32_t addr)
+{
+    using T = std::conditional_t<Tanda, int8_t, uint8_t>;
+#if defined(__aarch64__)
+    if (const uint8_t* host = PpcTryGetPsqReadableHostInline(addr)) [[likely]]
+    {
+        if constexpr (W == 0u)
+        {
+            uint16_t raw;
+            std::memcpy(&raw, host, 2);
+            const uint8x8_t b = vrev16_u8(vreinterpret_u8_u16(vdup_n_u16(raw)));   // lajur 0 = ps1, lajur 1 = ps0
+            float32x2_t v;
+            if constexpr (Tanda) v = vcvt_n_f32_s32(vget_low_s32(vmovl_s16(vget_low_s16(vmovl_s8(vreinterpret_s8_u8(b))))), Geser);
+            else v = vcvt_n_f32_u32(vget_low_u32(vmovl_u16(vget_low_u16(vmovl_u8(b)))), Geser);
+            return vget_lane_f64(vreinterpret_f64_f32(v), 0);
+        }
+        else return PpcMakePairedResultInline(static_cast<float>(static_cast<T>(*host)) * (1.0f / float(1u << Geser)), 1.0f).d;
+    }
+#endif
+    if constexpr (W == 0u) return PpcLoadPairPsqIntegerFastInline<T>(addr, Geser);
+    else return PpcLoadSinglePsqQuantizedFastInline<T>(addr, Geser);
+}
+template <uint32_t W>
+MKW_PPC_FORCE_INLINE void mw3_simpan_s8_6(uint32_t addr, double value)
+{
+#if defined(__aarch64__)
+    if (uint8_t* host = PpcTryGetPsqWritableHostInline(addr)) [[likely]]
+    {
+        const int32x2_t i = vcvt_n_s32_f32(vreinterpret_f32_f64(vdup_n_f64(value)), 6);   // dipotong ke nol, dijepit
+        const int8x8_t b = vqmovn_s16(vcombine_s16(vqmovn_s32(vcombine_s32(i, i)), vdup_n_s16(0)));   // ps1, ps0, ...
+        if constexpr (W == 0u)
+        {
+            const uint16_t raw = vget_lane_u16(vreinterpret_u16_s8(vrev16_s8(b)), 0);
+            std::memcpy(host, &raw, 2);
+        }
+        else *host = static_cast<uint8_t>(vget_lane_s8(b, 1));
+        return;
+    }
+#endif
+    if constexpr (W == 0u) PpcStorePairPsqQuantizedFastInline<int8_t>(addr, value, 6u);
+    else PpcStoreSinglePsqQuantizedFastInline<int8_t>(addr, value, 6u);
+}
+
+""")
+MUAT8 = """    if constexpr (I >= 6u)
+    {
+        if (%s >> 16 == 0x0606u) return mw3_muat8<W, true, 6u>(addr);
+        if (%s >> 16 == 0x0704u) return mw3_muat8<W, false, 7u>(addr);
+    }
+"""
+SIMPAN8 = """    if constexpr (I >= 6u)
+        if ((%s & 0xFFFFu) == 0x0606u) { mw3_simpan_s8_6<W>(addr, value); return; }
+"""
+sub(psq, r"(?=    if constexpr \(I == 0u\) return PpcPsqLGqr0Fallback<W>\(gqrValue, addr\);)", MUAT8.replace("%s", "gqrValue"))
+sub(psq, r"(?=    if constexpr \(I == 0u\) PpcPsqStGqr0Fallback<W>\(gqrValue, addr, value\);)", SIMPAN8.replace("%s", "gqrValue"))
+sub(psq, r"(double PPC_PsqLStateInline\(uint32_t gqr, uint32_t addr\)\n\{\n.*\n)", lambda m: m[1] + MUAT8.replace("%s", "gqr"))
+sub(psq, r"(void PPC_PsqStStateInline\(uint32_t gqr, uint32_t addr, double value\)\n\{\n.*\n)", lambda m: m[1] + SIMPAN8.replace("%s", "gqr"))
 # nilai subnormal disimpan apa adanya
 sub(psq, r"        const uint32x2_t magnitude = vand_u32\(bits, vdup_n_u32\(0x7FFFFFFFu\)\);\n        const uint32x2_t tiny = .*\n        const uint32x2_t lanes = vbic_u32\(.*\);", "        const uint32x2_t lanes = bits;")
 isi(psq, "PpcStorePsqFloatBitsInline(uint32_t value)", "    return value;")

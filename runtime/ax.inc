@@ -116,11 +116,13 @@ static void *ax_pekerja(void *) {
         pthread_mutex_unlock(&g_axKunci);
         ax_campur(g_axKerja[0], g_axKerja[1]);
         pthread_mutex_lock(&g_axKunci);
-        g_axSibuk = false;
+        __atomic_store_n(&g_axSibuk, false, __ATOMIC_RELEASE);
         pthread_cond_signal(&g_axBeres);
     }
 }
+static bool ax_sibuk() { return __atomic_load_n(&g_axSibuk, __ATOMIC_ACQUIRE); }
 static void ax_tunggu() {
+    if (!ax_sibuk()) return;
     pthread_mutex_lock(&g_axKunci);
     while (g_axSibuk) pthread_cond_wait(&g_axBeres, &g_axKunci);
     pthread_mutex_unlock(&g_axKunci);
@@ -143,7 +145,7 @@ static void ax_frame(CpuContext *c) {
     if (ada) {
         pthread_mutex_lock(&g_axKunci);
         g_axKerja[0] = base; g_axKerja[1] = count;
-        g_axSibuk = true;
+        __atomic_store_n(&g_axSibuk, true, __ATOMIC_RELEASE);
         pthread_cond_signal(&g_axAda);
         pthread_mutex_unlock(&g_axKunci);
     } else ax_campur(base, count);

@@ -4,7 +4,7 @@ Port Call of Duty: Modern Warfare 3 (Wii, USA) ke Nintendo Switch lewat rekompil
 Acuan: Inazuma-Switch (alamat SDK) dan Carbon-Switch (alat). Perender: MesaBO2-Switch.
 **Repo ini harus tetap private: akan berisi kode game dari disc sendiri.**
 
-Status: di Switch (build dd2b334) misi pertama "Black Tuesday" berjalan 22-31 fps, bagian berikutnya 15-25 fps; yang membatasi adalah CPU game.
+Status: di Switch (build f3fe368, `profil` menyala) misi pertama "Black Tuesday" berjalan 18-35 fps, rata-rata sekitar 27; yang membatasi adalah CPU game.
 
 | Berkas | Guna |
 |---|---|
@@ -61,6 +61,9 @@ untuk TV (filter salinan layar). Suara: game tidak memakai filter low-pass; gema
 ## Kinerja
 
 - Pengurai GX bekerja sejajar dengan game: penungguan GPU di ujung frame dipindah ke awal penggambaran berikutnya (`gx_tunda_selesai`, `runtime/hooks.inc`).
+- Bacaan disc async dikerjakan thread sendiri (`runtime/dvd.inc`); game tidak berhenti menunggu kartu SD.
+- Pemecah kendala fisika ditulis langsung di register vektor (`runtime/fisika.inc`); hasilnya sama sampai bit terakhir, uji dengan `-DMW3_UJI_FISIKA`.
+- Bobot dan normal pengulit karakter (GQR6/GQR7, 8 bit) dibaca tanpa pemilih format (`mw3_muat8`, `tools/patch_wc.py`).
 - Thread game berpindah di ruang pengguna (`runtime/fiber.cpp`), bukan lewat kernel.
 - Model yang isinya tetap diperiksa tiap 4 frame (`tak_perlu_periksa`, `runtime/gx_draw.inc`).
 - `runtime/shader_awal.bin`: susunan shader misi pertama, disiapkan di awal agar tidak tersendat saat bermain.
